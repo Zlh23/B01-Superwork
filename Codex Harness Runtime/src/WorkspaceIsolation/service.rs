@@ -14,11 +14,16 @@ use uuid::Uuid;
 use crate::error::{WorkspaceIsolationError, WorkspaceIsolationResult};
 use crate::git::{snapshots_equal, GitHelper};
 use crate::paths::{
-    assert_managed_outside_repo, validate_canonical_root, validate_ticket_id_for_path,
-    worktree_destination,
+    assert_managed_outside_repo, ticket_branch_name, validate_canonical_root,
+    validate_ticket_id_for_path, worktree_destination,
 };
 use crate::store::WorkspaceStore;
-use crate::types::{WorkspaceIsolationConfig, WorkspaceRecord, WorkspaceState, WorkspaceStatus};
+use crate::types::{
+    RemoteCleanupEligibility, RemoteSyncState, WorkspaceIsolationConfig, WorkspaceRecord,
+    WorkspaceState, WorkspaceStatus,
+};
+
+// CreateWorkspace now allocates ticket/<id> branches; checkpoint/revert are additive-only.
 
 /// Create-path failpoints (test-support only). Never a default feature.
 #[derive(Debug, Clone, Default)]
@@ -34,22 +39,15 @@ pub struct CreateFailpoints {
     pub fail_after_ticketing_mapping_commit: bool,
 }
 
-/// Narrow WorkspaceIsolation API for this bootstrap phase:
-/// `create` / `get` / `status` / `list` only.
-///
-/// No commit, SafeUndo, retire, or thaw. No model-facing raw store/path writes.
-/// Worktree destinations are generated under the configured managed root only.
+/// WorkspaceIsolation API: create / get / status / list / checkpoint / safe_undo /
+/// remote-cleanup eligibility. Destinations and branch names are derived only from
+/// validated ticket ids under the managed root.
 ///
 /// # Create ordering (ToolHarness exposure)
 /// After Git proofs succeed, this service **first** durably persists
 /// [`WorkspaceState::Ready`] and re-reads it, **then** calls Ticketing
 /// `set_workspace_mapping`. ToolHarness only becomes writable once the mapping
-/// exists; therefore:
-/// - Ready persist failure → no mapping → ToolHarness cannot apply.
-/// - Crash after Ready, before mapping → no mapping → ToolHarness cannot apply
-///   (Ready alone is not enough for Apply; mapping is the ToolHarness gate).
-/// - Mapping failure after Ready → demote to [`WorkspaceState::BlockedPartial`]
-///   (no mapping left behind) → still not writable.
+/// exists.
 pub struct WorkspaceIsolationService {
     config: WorkspaceIsolationConfig,
     tickets: TicketService,
@@ -69,7 +67,6 @@ impl WorkspaceIsolationService {
         let managed =
             validate_canonical_root(&config.managed_worktree_root, true, "managed_worktree_root")?;
         assert_managed_outside_repo(&repo, &managed)?;
-        // Confirm repository is a Git checkout.
         let git = GitHelper::new();
         let _ = git.resolve_commit(&repo, "HEAD", config.git_timeout)?;
         let store = WorkspaceStore::open(&config.data_dir)?;
@@ -80,6 +77,9 @@ impl WorkspaceIsolationService {
                 data_dir: config.data_dir,
                 default_baseline_ref: config.default_baseline_ref,
                 git_timeout: config.git_timeout,
+                remote_name: config.remote_name,
+                push_authorized: config.push_authorized,
+                main_branch_name: config.main_branch_name,
             },
             tickets,
             store,
@@ -108,11 +108,7 @@ impl WorkspaceIsolationService {
         *self.create_failpoints.lock().expect("create failpoints") = CreateFailpoints::default();
     }
 
-    /// Create one managed detached Git worktree for the live, bound ticket session.
-    ///
-    /// Authenticates via [`TicketService::get_execution_context`] (live binding +
-    /// open review gate). Destination is generated under the managed root and keyed
-    /// by the validated ticket id — never a model-controlled filesystem path.
+    /// Create one managed `ticket/<ticketId>` branch + worktree for the live session.
     pub fn create_workspace(
         &self,
         session: &SessionContext,
@@ -149,8 +145,8 @@ impl WorkspaceIsolationService {
 
         let ticket_id = session.ticket_id.clone();
         validate_ticket_id_for_path(&ticket_id)?;
+        let branch_name = ticket_branch_name(&ticket_id)?;
 
-        // Refuse recreate/overwrite of any existing manifest row for this ticket.
         self.store.with_transaction(|tx| {
             if let Some(existing) = self.store.get_by_ticket(tx, &ticket_id)? {
                 return Err(WorkspaceIsolationError::AlreadyExists(format!(
@@ -176,7 +172,9 @@ impl WorkspaceIsolationService {
         let creating = WorkspaceRecord {
             workspace_id: workspace_id.clone(),
             ticket_id: ticket_id.clone(),
+            branch_name: branch_name.clone(),
             baseline_commit: baseline_commit.clone(),
+            last_local_commit: baseline_commit.clone(),
             repository_root: self.config.repository_root.clone(),
             worktree_root: dest.clone(),
             created_at,
@@ -204,21 +202,25 @@ impl WorkspaceIsolationService {
             }
         };
 
-        match self.git.worktree_add_detached(
+        match self.git.worktree_add_branch(
             &self.config.repository_root,
             &dest,
+            &branch_name,
             &baseline_commit,
             self.config.git_timeout,
         ) {
             Ok(()) => {}
+            Err(e @ WorkspaceIsolationError::BranchConflict(_)) => {
+                self.mark_blocked(&workspace_id, &e.to_string())?;
+                return Err(e);
+            }
             Err(e @ WorkspaceIsolationError::PartialUnknown(_))
             | Err(e @ WorkspaceIsolationError::GitFailed(_)) => {
                 let evidence = format!(
-                    "git worktree add failed or partial; dest_exists={}; err={e}",
+                    "git worktree add -b failed or partial; dest_exists={}; err={e}",
                     dest.exists()
                 );
                 self.mark_blocked(&workspace_id, &evidence)?;
-                // Fail closed — never auto-clean potentially user data under dest.
                 return Err(match e {
                     WorkspaceIsolationError::PartialUnknown(msg) => {
                         WorkspaceIsolationError::PartialUnknown(format!("{msg}; {evidence}"))
@@ -281,9 +283,23 @@ impl WorkspaceIsolationService {
             return Err(WorkspaceIsolationError::PartialUnknown(evidence));
         }
 
-        // Ordering: durable Ready (and re-read proof) BEFORE Ticketing mapping.
-        // ToolHarness writes require the mapping; never publish mapping while
-        // manifest is still Creating / unconfirmed Ready.
+        match self
+            .git
+            .current_branch_name(&dest, self.config.git_timeout)
+        {
+            Ok(name) if name == branch_name => {}
+            Ok(name) => {
+                let evidence = format!("worktree branch {name} != expected {branch_name}");
+                self.mark_blocked(&workspace_id, &evidence)?;
+                return Err(WorkspaceIsolationError::PartialUnknown(evidence));
+            }
+            Err(e) => {
+                let evidence = format!("cannot read worktree branch after add: {e}");
+                self.mark_blocked(&workspace_id, &evidence)?;
+                return Err(WorkspaceIsolationError::PartialUnknown(evidence));
+            }
+        }
+
         #[cfg(feature = "test-support")]
         {
             let fp = self
@@ -308,6 +324,8 @@ impl WorkspaceIsolationService {
                 None,
                 Some(&baseline_commit),
             )?;
+            self.store
+                .update_last_local_commit(tx, &workspace_id, &baseline_commit)?;
             Ok(())
         }) {
             let evidence = format!(
@@ -318,7 +336,6 @@ impl WorkspaceIsolationService {
             return Err(WorkspaceIsolationError::Storage(evidence));
         }
 
-        // Confirm Ready is durable before any mapping that would unlock ToolHarness.
         let confirmed = match self.get_workspace_by_ticket(&ticket_id)? {
             Some(row) if row.state == WorkspaceState::Ready => row,
             Some(row) => {
@@ -373,27 +390,131 @@ impl WorkspaceIsolationService {
         Ok(confirmed)
     }
 
-    /// Demote manifest and **always** clear Ticketing mapping so demoted rows
-    /// cannot remain writable via a stale `workspace_hint`.
+    /// Stage worktree changes and create a checkpoint commit on the ticket branch.
+    pub fn checkpoint_commit(
+        &self,
+        ticket_id: &str,
+        message: &str,
+    ) -> WorkspaceIsolationResult<WorkspaceRecord> {
+        let root = self.get_workspace_root_for_writes(ticket_id)?;
+        let record = self
+            .get_workspace_by_ticket(ticket_id)?
+            .ok_or_else(|| WorkspaceIsolationError::NotFound(ticket_id.into()))?;
+        let branch = self
+            .git
+            .current_branch_name(&root, self.config.git_timeout)?;
+        if branch != record.branch_name {
+            return Err(WorkspaceIsolationError::BranchConflict(format!(
+                "worktree on {branch}, manifest expects {}",
+                record.branch_name
+            )));
+        }
+        let hash = self
+            .git
+            .checkpoint_commit(&root, message, self.config.git_timeout)?;
+        self.store.with_transaction(|tx| {
+            self.store
+                .update_last_local_commit(tx, &record.workspace_id, &hash)?;
+            Ok(())
+        })?;
+        self.get_workspace_by_ticket(ticket_id)?
+            .ok_or_else(|| WorkspaceIsolationError::NotFound(ticket_id.into()))
+    }
+
+    /// Safe undo via `git revert` only — never reset / force-push.
+    pub fn safe_undo_revert(
+        &self,
+        ticket_id: &str,
+        commit_to_revert: &str,
+    ) -> WorkspaceIsolationResult<WorkspaceRecord> {
+        if commit_to_revert.contains("..")
+            || commit_to_revert.starts_with('-')
+            || commit_to_revert.split_whitespace().count() != 1
+        {
+            return Err(WorkspaceIsolationError::HistoryRewriteDenied(format!(
+                "refuse unsafe revert target: {commit_to_revert}"
+            )));
+        }
+        let root = self.get_workspace_root_for_writes(ticket_id)?;
+        let record = self
+            .get_workspace_by_ticket(ticket_id)?
+            .ok_or_else(|| WorkspaceIsolationError::NotFound(ticket_id.into()))?;
+        let branch = self
+            .git
+            .current_branch_name(&root, self.config.git_timeout)?;
+        if branch != record.branch_name {
+            return Err(WorkspaceIsolationError::BranchConflict(format!(
+                "worktree on {branch}, manifest expects {}",
+                record.branch_name
+            )));
+        }
+        let hash = self
+            .git
+            .revert_commit(&root, commit_to_revert, self.config.git_timeout)?;
+        self.store.with_transaction(|tx| {
+            self.store
+                .update_last_local_commit(tx, &record.workspace_id, &hash)?;
+            Ok(())
+        })?;
+        self.get_workspace_by_ticket(ticket_id)?
+            .ok_or_else(|| WorkspaceIsolationError::NotFound(ticket_id.into()))
+    }
+
+    /// Evaluate whether a remote ticket branch may be deleted after human merge.
+    /// Does **not** perform push/delete; default config keeps `may_delete_remote_branch=false`.
+    pub fn remote_cleanup_eligibility(
+        &self,
+        ticket_id: &str,
+    ) -> WorkspaceIsolationResult<RemoteCleanupEligibility> {
+        let record = self
+            .get_workspace_by_ticket(ticket_id)?
+            .ok_or_else(|| WorkspaceIsolationError::NotFound(ticket_id.into()))?;
+        let main_ref = format!("refs/heads/{}", self.config.main_branch_name);
+        let reachable = self.git.is_ancestor(
+            &self.config.repository_root,
+            &record.last_local_commit,
+            &main_ref,
+            self.config.git_timeout,
+        )?;
+        let remote_configured = self.config.remote_name.is_some();
+        let may = reachable && remote_configured && self.config.push_authorized;
+        let reason = if !reachable {
+            "ticket tip not reachable from configured main branch; refuse remote cleanup".into()
+        } else if !remote_configured {
+            "remote not configured; local branch retained; no remote cleanup".into()
+        } else if !self.config.push_authorized {
+            "push not authorized; remote cleanup deferred (local branch retained)".into()
+        } else {
+            "eligible: tip reachable from main, remote configured, push authorized".into()
+        };
+        Ok(RemoteCleanupEligibility {
+            branch_name: record.branch_name,
+            last_local_commit: record.last_local_commit,
+            main_branch_name: self.config.main_branch_name.clone(),
+            reachable_from_main: reachable,
+            push_authorized: self.config.push_authorized,
+            remote_configured,
+            may_delete_remote_branch: may,
+            reason,
+        })
+    }
+
     fn demote_after_mapping_failure(
         &self,
         workspace_id: &str,
         ticket_id: &str,
         evidence: &str,
     ) -> WorkspaceIsolationResult<()> {
-        // Best-effort clear first: even if demote fails, refuse to leave a hint.
         let _ = self
             .tickets
             .clear_workspace_mapping(&ActorContext::runtime(), ticket_id);
         self.mark_blocked(workspace_id, evidence)?;
-        // Second clear after demote covers races where mapping landed between.
         let _ = self
             .tickets
             .clear_workspace_mapping(&ActorContext::runtime(), ticket_id);
         Ok(())
     }
 
-    /// Reopen/read a workspace by ticket id. Never recreates.
     pub fn get_workspace_by_ticket(
         &self,
         ticket_id: &str,
@@ -410,7 +531,6 @@ impl WorkspaceIsolationService {
             .with_transaction(|tx| self.store.get_by_id(tx, workspace_id))
     }
 
-    /// Status including freeze-marker detection (PatchApplication durable freeze).
     pub fn status_by_ticket(&self, ticket_id: &str) -> WorkspaceIsolationResult<WorkspaceStatus> {
         let record = self
             .get_workspace_by_ticket(ticket_id)?
@@ -429,8 +549,6 @@ impl WorkspaceIsolationService {
         self.store.with_transaction(|tx| self.store.list(tx))
     }
 
-    /// Trusted root for ToolHarness / PatchApplication. Denies FrozenUnknown /
-    /// BlockedPartial / Creating. Freeze marker also denies writes (caller/ToolHarness).
     pub fn get_workspace_root_for_writes(
         &self,
         ticket_id: &str,
@@ -453,10 +571,45 @@ impl WorkspaceIsolationService {
                 | WorkspaceState::BlockedPartial
                 | WorkspaceState::Creating
         ) || freeze_marker_present;
+
+        let last_local = if record.worktree_root.is_dir() {
+            self.git
+                .worktree_head(&record.worktree_root, self.config.git_timeout)
+                .unwrap_or_else(|_| record.last_local_commit.clone())
+        } else {
+            record.last_local_commit.clone()
+        };
+
+        let (last_remote, remote_sync) = match (
+            self.config.remote_name.as_deref(),
+            self.config.push_authorized,
+        ) {
+            (None, _) => (None, RemoteSyncState::NotConfigured),
+            (Some(_), false) => (None, RemoteSyncState::PushNotAuthorized),
+            (Some(remote), true) => {
+                match self.git.remote_branch_commit(
+                    &self.config.repository_root,
+                    remote,
+                    &record.branch_name,
+                    self.config.git_timeout,
+                ) {
+                    Ok(Some(remote_tip)) if remote_tip == last_local => {
+                        (Some(remote_tip), RemoteSyncState::Synced)
+                    }
+                    Ok(Some(remote_tip)) => (Some(remote_tip), RemoteSyncState::Diverged),
+                    Ok(None) => (None, RemoteSyncState::RemoteUnknown),
+                    Err(_) => (None, RemoteSyncState::RemoteUnknown),
+                }
+            }
+        };
+
         WorkspaceStatus {
             record: record.clone(),
             freeze_marker_present,
             writes_denied,
+            last_local_commit: last_local,
+            last_remote_commit: last_remote,
+            remote_sync,
         }
     }
 
@@ -475,7 +628,6 @@ impl WorkspaceIsolationService {
 }
 
 fn freeze_marker_present(worktree_root: &Path) -> bool {
-    // Matches PatchApplication's WORKSPACE_FREEZE path convention.
     let marker = worktree_root
         .join(".harness-patch-journal")
         .join("WORKSPACE_FREEZE");

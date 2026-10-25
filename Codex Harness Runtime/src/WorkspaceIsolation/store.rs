@@ -7,11 +7,15 @@ use time::OffsetDateTime;
 use crate::error::{WorkspaceIsolationError, WorkspaceIsolationResult};
 use crate::types::{WorkspaceId, WorkspaceRecord, WorkspaceState};
 
+// Schema persists branch_name + last_local_commit for ticket branches.
+
 const SCHEMA: &str = r#"
 CREATE TABLE IF NOT EXISTS workspaces (
     workspace_id TEXT PRIMARY KEY NOT NULL,
     ticket_id TEXT NOT NULL UNIQUE,
+    branch_name TEXT NOT NULL,
     baseline_commit TEXT NOT NULL,
+    last_local_commit TEXT NOT NULL,
     repository_root TEXT NOT NULL,
     worktree_root TEXT NOT NULL UNIQUE,
     created_at TEXT NOT NULL,
@@ -39,6 +43,7 @@ impl WorkspaceStore {
              PRAGMA foreign_keys=ON;",
         )?;
         conn.execute_batch(SCHEMA)?;
+        migrate_schema(&conn)?;
         Ok(Self {
             conn: Mutex::new(conn),
         })
@@ -64,13 +69,15 @@ impl WorkspaceStore {
     pub fn insert(&self, tx: &Connection, row: &WorkspaceRecord) -> WorkspaceIsolationResult<()> {
         tx.execute(
             "INSERT INTO workspaces (
-                workspace_id, ticket_id, baseline_commit, repository_root,
-                worktree_root, created_at, state, evidence
-             ) VALUES (?1,?2,?3,?4,?5,?6,?7,?8)",
+                workspace_id, ticket_id, branch_name, baseline_commit, last_local_commit,
+                repository_root, worktree_root, created_at, state, evidence
+             ) VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,?10)",
             params![
                 row.workspace_id,
                 row.ticket_id,
+                row.branch_name,
                 row.baseline_commit,
+                row.last_local_commit,
                 path_str(&row.repository_root)?,
                 path_str(&row.worktree_root)?,
                 row.created_at
@@ -93,7 +100,9 @@ impl WorkspaceStore {
     ) -> WorkspaceIsolationResult<()> {
         if let Some(baseline) = baseline_commit {
             tx.execute(
-                "UPDATE workspaces SET state=?1, evidence=?2, baseline_commit=?3 WHERE workspace_id=?4",
+                "UPDATE workspaces SET state=?1, evidence=?2, baseline_commit=?3,
+                 last_local_commit=COALESCE(NULLIF(last_local_commit,''), ?3)
+                 WHERE workspace_id=?4",
                 params![state_str(state), evidence, baseline, workspace_id],
             )?;
         } else {
@@ -105,14 +114,27 @@ impl WorkspaceStore {
         Ok(())
     }
 
+    pub fn update_last_local_commit(
+        &self,
+        tx: &Connection,
+        workspace_id: &str,
+        last_local_commit: &str,
+    ) -> WorkspaceIsolationResult<()> {
+        tx.execute(
+            "UPDATE workspaces SET last_local_commit=?1 WHERE workspace_id=?2",
+            params![last_local_commit, workspace_id],
+        )?;
+        Ok(())
+    }
+
     pub fn get_by_ticket(
         &self,
         tx: &Connection,
         ticket_id: &str,
     ) -> WorkspaceIsolationResult<Option<WorkspaceRecord>> {
         let mut stmt = tx.prepare(
-            "SELECT workspace_id, ticket_id, baseline_commit, repository_root,
-                    worktree_root, created_at, state, evidence
+            "SELECT workspace_id, ticket_id, branch_name, baseline_commit, last_local_commit,
+                    repository_root, worktree_root, created_at, state, evidence
              FROM workspaces WHERE ticket_id=?1",
         )?;
         let mut rows = stmt.query(params![ticket_id])?;
@@ -128,8 +150,8 @@ impl WorkspaceStore {
         workspace_id: &str,
     ) -> WorkspaceIsolationResult<Option<WorkspaceRecord>> {
         let mut stmt = tx.prepare(
-            "SELECT workspace_id, ticket_id, baseline_commit, repository_root,
-                    worktree_root, created_at, state, evidence
+            "SELECT workspace_id, ticket_id, branch_name, baseline_commit, last_local_commit,
+                    repository_root, worktree_root, created_at, state, evidence
              FROM workspaces WHERE workspace_id=?1",
         )?;
         let mut rows = stmt.query(params![workspace_id])?;
@@ -141,8 +163,8 @@ impl WorkspaceStore {
 
     pub fn list(&self, tx: &Connection) -> WorkspaceIsolationResult<Vec<WorkspaceRecord>> {
         let mut stmt = tx.prepare(
-            "SELECT workspace_id, ticket_id, baseline_commit, repository_root,
-                    worktree_root, created_at, state, evidence
+            "SELECT workspace_id, ticket_id, branch_name, baseline_commit, last_local_commit,
+                    repository_root, worktree_root, created_at, state, evidence
              FROM workspaces ORDER BY created_at ASC",
         )?;
         let iter = stmt.query_map([], |row| Ok(read_row(row)))?;
@@ -154,21 +176,54 @@ impl WorkspaceStore {
     }
 }
 
+fn migrate_schema(conn: &Connection) -> WorkspaceIsolationResult<()> {
+    let mut stmt = conn.prepare("PRAGMA table_info(workspaces)")?;
+    let cols: Vec<String> = stmt
+        .query_map([], |row| row.get::<_, String>(1))?
+        .collect::<Result<Vec<_>, _>>()?;
+    if !cols.iter().any(|c| c == "branch_name") {
+        conn.execute(
+            "ALTER TABLE workspaces ADD COLUMN branch_name TEXT NOT NULL DEFAULT ''",
+            [],
+        )?;
+    }
+    if !cols.iter().any(|c| c == "last_local_commit") {
+        conn.execute(
+            "ALTER TABLE workspaces ADD COLUMN last_local_commit TEXT NOT NULL DEFAULT ''",
+            [],
+        )?;
+        // Backfill from baseline when possible.
+        conn.execute(
+            "UPDATE workspaces SET last_local_commit = baseline_commit
+             WHERE last_local_commit = '' OR last_local_commit IS NULL",
+            [],
+        )?;
+    }
+    Ok(())
+}
+
 fn read_row(row: &rusqlite::Row<'_>) -> Result<WorkspaceRecord, WorkspaceIsolationError> {
-    let created_raw: String = row.get(5)?;
+    let created_raw: String = row.get(7)?;
     let created_at =
         OffsetDateTime::parse(&created_raw, &time::format_description::well_known::Rfc3339)
             .map_err(|e| WorkspaceIsolationError::Storage(format!("bad created_at: {e}")))?;
-    let state_raw: String = row.get(6)?;
+    let state_raw: String = row.get(8)?;
+    let baseline: String = row.get(3)?;
+    let mut last_local: String = row.get(4)?;
+    if last_local.is_empty() {
+        last_local = baseline.clone();
+    }
     Ok(WorkspaceRecord {
         workspace_id: row.get(0)?,
         ticket_id: row.get(1)?,
-        baseline_commit: row.get(2)?,
-        repository_root: PathBuf::from(row.get::<_, String>(3)?),
-        worktree_root: PathBuf::from(row.get::<_, String>(4)?),
+        branch_name: row.get(2)?,
+        baseline_commit: baseline,
+        last_local_commit: last_local,
+        repository_root: PathBuf::from(row.get::<_, String>(5)?),
+        worktree_root: PathBuf::from(row.get::<_, String>(6)?),
         created_at,
         state: parse_state(&state_raw)?,
-        evidence: row.get(7)?,
+        evidence: row.get(9)?,
     })
 }
 

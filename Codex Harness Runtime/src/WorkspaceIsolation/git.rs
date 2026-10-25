@@ -5,6 +5,8 @@
 //! On expiry the child is killed (`kill` / `kill_on_drop` best-effort). There is **no**
 //! cooperative async cancellation token yet; callers cannot mid-flight cancel without
 //! waiting for the timeout or process exit. Documented remaining limit for later phases.
+//!
+//! Ticket branches use `worktree add -b ticket/<id>`; helpers refuse reset/force-push.
 
 use std::io::Read;
 use std::path::Path;
@@ -27,11 +29,11 @@ pub struct MainCheckoutSnapshot {
 /// Deterministic Git failpoints (test-support only).
 #[derive(Debug, Clone, Default)]
 pub struct GitFailpoints {
-    /// After a successful `worktree add`, mutate main dirt so the post-check fails.
+    /// After a successful worktree add, mutate main dirt so the post-check fails.
     pub mutate_main_dirt_after_add: bool,
-    /// Simulate a partial/unknown `worktree add` without claiming clean failure.
+    /// Simulate a partial/unknown worktree add without claiming clean failure.
     pub inject_partial_worktree_add: bool,
-    /// Force `worktree add` to return a GitFailed error (known failure, no dest).
+    /// Force worktree add to return a GitFailed error (known failure, no dest).
     pub inject_worktree_add_error: Option<String>,
 }
 
@@ -92,10 +94,27 @@ impl GitHelper {
         })
     }
 
-    pub fn worktree_add_detached(
+    /// True when `refs/heads/<branch>` already exists (local).
+    pub fn local_branch_exists(
+        &self,
+        repo: &Path,
+        branch: &str,
+        timeout: Duration,
+    ) -> WorkspaceIsolationResult<bool> {
+        let refname = format!("refs/heads/{branch}");
+        match self.run(repo, &["show-ref", "--verify", "--quiet", &refname], timeout) {
+            Ok(_) => Ok(true),
+            Err(WorkspaceIsolationError::GitFailed(_)) => Ok(false),
+            Err(e) => Err(e),
+        }
+    }
+
+    /// Create `ticket/<id>` branch + worktree at `commit` (`git worktree add -b`).
+    pub fn worktree_add_branch(
         &self,
         repo: &Path,
         worktree_path: &Path,
+        branch: &str,
         commit: &str,
         timeout: Duration,
     ) -> WorkspaceIsolationResult<()> {
@@ -106,7 +125,6 @@ impl GitHelper {
                 return Err(WorkspaceIsolationError::GitFailed(msg));
             }
             if fp.inject_partial_worktree_add {
-                // Leave evidence of an occupied/partial destination without a clean add.
                 let _ = std::fs::create_dir_all(worktree_path);
                 let _ = std::fs::write(worktree_path.join(".harness-partial-evidence"), b"partial");
                 return Err(WorkspaceIsolationError::PartialUnknown(
@@ -117,12 +135,18 @@ impl GitHelper {
             }
         }
 
+        if self.local_branch_exists(repo, branch, timeout)? {
+            return Err(WorkspaceIsolationError::BranchConflict(format!(
+                "local branch already exists: {branch}"
+            )));
+        }
+
         let path_str = worktree_path.to_str().ok_or_else(|| {
             WorkspaceIsolationError::UnsafePath("worktree path is not valid UTF-8".into())
         })?;
         self.run(
             repo,
-            &["worktree", "add", "--detach", path_str, commit],
+            &["worktree", "add", "-b", branch, path_str, commit],
             timeout,
         )?;
 
@@ -146,6 +170,111 @@ impl GitHelper {
         self.resolve_commit(worktree, "HEAD", timeout)
     }
 
+    pub fn current_branch_name(
+        &self,
+        worktree: &Path,
+        timeout: Duration,
+    ) -> WorkspaceIsolationResult<String> {
+        let out = self.run(worktree, &["branch", "--show-current"], timeout)?;
+        let name = String::from_utf8_lossy(&out).trim().to_string();
+        if name.is_empty() {
+            return Err(WorkspaceIsolationError::GitFailed(
+                "worktree is detached; expected named ticket branch".into(),
+            ));
+        }
+        Ok(name)
+    }
+
+    /// Stage all tracked/untracked changes and create a checkpoint commit on the ticket branch.
+    pub fn checkpoint_commit(
+        &self,
+        worktree: &Path,
+        message: &str,
+        timeout: Duration,
+    ) -> WorkspaceIsolationResult<String> {
+        self.run(worktree, &["add", "-A"], timeout)?;
+        // Allow empty checkpoint only when there are changes; otherwise fail closed.
+        let status = self.run(
+            worktree,
+            &["status", "--porcelain=v1", "--untracked-files=all"],
+            timeout,
+        )?;
+        if status.iter().all(|b| b.is_ascii_whitespace()) {
+            return Err(WorkspaceIsolationError::GitFailed(
+                "checkpoint refused: working tree clean; nothing to commit".into(),
+            ));
+        }
+        self.run(
+            worktree,
+            &["commit", "-m", message, "--no-gpg-sign"],
+            timeout,
+        )?;
+        self.worktree_head(worktree, timeout)
+    }
+
+    /// Create a new revert commit for `commit` — never reset / force-push.
+    pub fn revert_commit(
+        &self,
+        worktree: &Path,
+        commit: &str,
+        timeout: Duration,
+    ) -> WorkspaceIsolationResult<String> {
+        // Refuse force / reset style args if somehow passed as commit.
+        if commit.starts_with('-') {
+            return Err(WorkspaceIsolationError::HistoryRewriteDenied(format!(
+                "refuse option-like commit ref: {commit}"
+            )));
+        }
+        self.run(
+            worktree,
+            &["revert", "--no-edit", "--no-gpg-sign", commit],
+            timeout,
+        )?;
+        self.worktree_head(worktree, timeout)
+    }
+
+    /// True when `commit` is an ancestor of `main_ref` (reachable from main tip).
+    pub fn is_ancestor(
+        &self,
+        repo: &Path,
+        commit: &str,
+        main_ref: &str,
+        timeout: Duration,
+    ) -> WorkspaceIsolationResult<bool> {
+        match self.run(
+            repo,
+            &["merge-base", "--is-ancestor", commit, main_ref],
+            timeout,
+        ) {
+            Ok(_) => Ok(true),
+            Err(WorkspaceIsolationError::GitFailed(_)) => Ok(false),
+            Err(e) => Err(e),
+        }
+    }
+
+    /// Best-effort read of `refs/remotes/<remote>/<branch>` without fetching/pushing.
+    pub fn remote_branch_commit(
+        &self,
+        repo: &Path,
+        remote: &str,
+        branch: &str,
+        timeout: Duration,
+    ) -> WorkspaceIsolationResult<Option<String>> {
+        let refname = format!("refs/remotes/{remote}/{branch}");
+        match self.run(repo, &["rev-parse", "--verify", &refname], timeout) {
+            Ok(out) => {
+                let hash = String::from_utf8_lossy(&out).trim().to_string();
+                if hash.chars().all(|c| c.is_ascii_hexdigit()) && hash.len() >= 7 {
+                    Ok(Some(hash))
+                } else {
+                    Ok(None)
+                }
+            }
+            Err(WorkspaceIsolationError::GitFailed(_)) => Ok(None),
+            Err(e) => Err(e),
+        }
+    }
+
     /// Run `git -C <repo> <args…>` with a wall-clock timeout. Never uses a shell.
     fn run(
         &self,
@@ -153,6 +282,19 @@ impl GitHelper {
         args: &[&str],
         timeout: Duration,
     ) -> WorkspaceIsolationResult<Vec<u8>> {
+        // Hard deny history-rewriting / force push at the helper boundary.
+        if args.iter().any(|a| {
+            *a == "push"
+                || *a == "--force"
+                || *a == "--force-with-lease"
+                || *a == "reset"
+                || a.starts_with("--force")
+        }) {
+            return Err(WorkspaceIsolationError::HistoryRewriteDenied(format!(
+                "git helper refuses unsafe args: {args:?}"
+            )));
+        }
+
         let repo_str = repo.to_str().ok_or_else(|| {
             WorkspaceIsolationError::UnsafePath("repository path is not valid UTF-8".into())
         })?;
@@ -194,10 +336,6 @@ impl GitHelper {
                     if !status.success() {
                         let err = String::from_utf8_lossy(&stderr);
                         let out = String::from_utf8_lossy(&stdout);
-                        // Ambiguous exit with possible side effects → PartialUnknown.
-                        // Known clean failures (e.g. invalid ref before add) stay GitFailed
-                        // when stderr clearly indicates rejection and dest was untouched —
-                        // caller decides based on destination existence.
                         return Err(WorkspaceIsolationError::GitFailed(format!(
                             "git {:?} exited {status}: stderr={err} stdout={out}",
                             args

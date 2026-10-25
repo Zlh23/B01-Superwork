@@ -26,6 +26,13 @@ pub fn validate_ticket_id_for_path(ticket_id: &str) -> WorkspaceIsolationResult<
     Ok(())
 }
 
+/// Controlled local branch name `ticket/<validatedTicketId>`.
+/// Never accepts a model-supplied branch string.
+pub fn ticket_branch_name(ticket_id: &str) -> WorkspaceIsolationResult<String> {
+    validate_ticket_id_for_path(ticket_id)?;
+    Ok(format!("ticket/{ticket_id}"))
+}
+
 /// Generate a managed worktree destination under `managed_root`, keyed by ticket id.
 /// Never accepts a model-controlled destination path.
 pub fn worktree_destination(

@@ -43,6 +43,9 @@ impl HarnessMcpRuntime {
                     data_dir: config.data_dir.join("workspaces"),
                     default_baseline_ref: config.default_baseline_ref,
                     git_timeout: config.git_timeout,
+                    remote_name: None,
+                    push_authorized: false,
+                    main_branch_name: "main".into(),
                 },
                 TicketService::open(&config.data_dir)
                     .map_err(|e| HarnessMcpError::Ticketing(e.to_string()))?,

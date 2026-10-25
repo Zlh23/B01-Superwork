@@ -5,6 +5,8 @@
 //! cargo test -p codex-harness-workspace-isolation --locked --features test-support
 //! ```
 
+// Covers named ticket branches, remote sync defaults, checkpoint + revert-only undo.
+
 use std::fs;
 use std::os::unix::fs::symlink;
 use std::path::{Path, PathBuf};
@@ -19,8 +21,8 @@ use codex_harness_runtime::{
     ActorContext, PlanStep, ReviewGate, SessionContext, TicketBinding, TicketService,
 };
 use codex_harness_workspace_isolation::{
-    CreateFailpoints, GitFailpoints, WorkspaceIsolationConfig, WorkspaceIsolationError,
-    WorkspaceIsolationService, WorkspaceState,
+    CreateFailpoints, GitFailpoints, RemoteSyncState, WorkspaceIsolationConfig,
+    WorkspaceIsolationError, WorkspaceIsolationService, WorkspaceState,
 };
 use tempfile::tempdir;
 
@@ -99,6 +101,9 @@ fn open_repo_fixture() -> RepoFixture {
                 data_dir: data_dir.join("workspaces"),
                 default_baseline_ref: "HEAD".into(),
                 git_timeout: Duration::from_secs(30),
+                remote_name: None,
+                push_authorized: false,
+                main_branch_name: "main".into(),
             },
             TicketService::open(data_dir.join("tickets")).unwrap(),
         )
@@ -213,10 +218,22 @@ fn create_preserves_dirty_main_and_starts_at_baseline() {
         .trim()
         .to_string();
     assert_eq!(ws.baseline_commit, expected_baseline);
+    assert_eq!(ws.branch_name, format!("ticket/{}", session.ticket_id));
+    assert_eq!(ws.last_local_commit, expected_baseline);
+    let branch = String::from_utf8_lossy(&git_out(
+        &ws.worktree_root,
+        &["branch", "--show-current"],
+    ))
+    .trim()
+    .to_string();
+    assert_eq!(branch, ws.branch_name);
     let wt_head = String::from_utf8_lossy(&git_out(&ws.worktree_root, &["rev-parse", "HEAD"]))
         .trim()
         .to_string();
     assert_eq!(wt_head, expected_baseline);
+    let status = fx.isolation.status_by_ticket(&session.ticket_id).unwrap();
+    assert_eq!(status.remote_sync, RemoteSyncState::NotConfigured);
+    assert_eq!(status.last_local_commit, expected_baseline);
 
     // Worktree is clean at baseline — no main dirty file copied.
     assert!(!ws.worktree_root.join("main-dirty-untracked.bin").exists());
@@ -382,6 +399,9 @@ fn reopen_reads_manifest_without_recreate() {
             data_dir: fx.data_dir.join("workspaces"),
             default_baseline_ref: "HEAD".into(),
             git_timeout: Duration::from_secs(30),
+            remote_name: None,
+            push_authorized: false,
+            main_branch_name: "main".into(),
         },
         TicketService::open(fx.data_dir.join("tickets")).unwrap(),
     )
@@ -682,4 +702,69 @@ fn mapping_committed_but_response_failed_demotes_clears_mapping_and_denies_toolh
     assert!(!row.worktree_root.join("leak3.txt").exists());
     assert!(!fx.repo.join("leak3.txt").exists());
     assert_main_dirt_preserved(&fx, &before);
+}
+
+
+#[test]
+fn branch_conflict_fails_closed_without_touching_main() {
+    let fx = open_repo_fixture();
+    let before = main_snapshot(&fx.repo);
+    let (_binding, session) = seed_bound_ready(&fx.tickets);
+    let branch = format!("ticket/{}", session.ticket_id);
+    git(&fx.repo, &["branch", &branch, "HEAD"]);
+    let err = fx.isolation.create_workspace(&session, None).unwrap_err();
+    assert!(
+        matches!(err, WorkspaceIsolationError::BranchConflict(_)),
+        "branch conflict: {err}"
+    );
+    assert_main_dirt_preserved(&fx, &before);
+}
+
+#[test]
+fn checkpoint_and_safe_undo_revert_preserve_history() {
+    let fx = open_repo_fixture();
+    let before = main_snapshot(&fx.repo);
+    let (_binding, session) = seed_bound_ready(&fx.tickets);
+    let ws = fx.isolation.create_workspace(&session, None).unwrap();
+
+    fs::write(ws.worktree_root.join("phase.txt"), b"phase-1\n").unwrap();
+    let after_cp = fx
+        .isolation
+        .checkpoint_commit(&session.ticket_id, "checkpoint phase-1")
+        .unwrap();
+    assert_ne!(after_cp.last_local_commit, ws.baseline_commit);
+    let cp = after_cp.last_local_commit.clone();
+
+    let after_revert = fx
+        .isolation
+        .safe_undo_revert(&session.ticket_id, &cp)
+        .unwrap();
+    assert_ne!(after_revert.last_local_commit, cp);
+    // Original checkpoint commit must still exist (revert adds a new commit).
+    git_out(&ws.worktree_root, &["cat-file", "-t", &cp]);
+    // After revert of the only file-adding commit, phase.txt should be gone.
+    assert!(!ws.worktree_root.join("phase.txt").exists());
+
+    let eligibility = fx
+        .isolation
+        .remote_cleanup_eligibility(&session.ticket_id)
+        .unwrap();
+    assert!(!eligibility.may_delete_remote_branch);
+    assert!(!eligibility.push_authorized);
+    assert_main_dirt_preserved(&fx, &before);
+}
+
+#[test]
+fn history_rewrite_helpers_refuse_reset_and_force_push() {
+    let fx = open_repo_fixture();
+    let (_binding, session) = seed_bound_ready(&fx.tickets);
+    let _ws = fx.isolation.create_workspace(&session, None).unwrap();
+    let err = fx
+        .isolation
+        .safe_undo_revert(&session.ticket_id, "--hard")
+        .unwrap_err();
+    assert!(matches!(
+        err,
+        WorkspaceIsolationError::HistoryRewriteDenied(_)
+    ));
 }

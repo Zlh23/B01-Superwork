@@ -15,6 +15,8 @@ pub enum WorkspaceIsolationError {
     DuplicateWorkspace(String),
     #[error("workspace already exists and must not be recreated: {0}")]
     AlreadyExists(String),
+    #[error("ticket branch name conflict: {0}")]
+    BranchConflict(String),
     #[error("unsafe or invalid path: {0}")]
     UnsafePath(String),
     #[error("destination occupied: {0}")]
@@ -31,6 +33,10 @@ pub enum WorkspaceIsolationError {
     FrozenUnknown(String),
     #[error("workspace not found: {0}")]
     NotFound(String),
+    #[error("unsafe git history rewrite refused: {0}")]
+    HistoryRewriteDenied(String),
+    #[error("remote cleanup not eligible: {0}")]
+    RemoteCleanupDenied(String),
     #[error("ticketing error: {0}")]
     Ticketing(String),
     #[error("storage error: {0}")]
