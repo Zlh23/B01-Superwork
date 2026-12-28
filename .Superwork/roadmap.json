@@ -60,7 +60,7 @@
         "id": "support-i-series-projects",
         "title": "支持 I 系列项目目录",
         "details": "允许 Superwork 识别 I 系列项目 ID，并完成 I01 USB/IP Linker 的目录和仓库名称同步。",
-        "status": "current"
+        "status": "completed"
       }
     ]
   },
@@ -1024,7 +1024,8 @@
             }
           ],
           "acceptanceEvidence": [
-            "任务测试全部通过。Run ID ffc59fa4-e061-48c7-9f4d-a27a30eee005"
+            "任务测试全部通过。Run ID ffc59fa4-e061-48c7-9f4d-a27a30eee005",
+            "里程碑本机验收通过。Run ID b5ccce11-da2f-453e-a676-ebaf27b42cf6"
           ]
         },
         {
