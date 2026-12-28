@@ -199,6 +199,14 @@
                 "description": "按提交 ID 读取项目、Environment 或 Domain 文档，用于文档比较。",
                 "inputExample": "GET https://raw.githubusercontent.com/owner/repo/<commit>/.Superwork/project.json",
                 "outputExample": "{ \"id\": \"B01-Superwork\", \"environmentIds\": [\"frontend\", \"backend\"] }"
+              },
+              {
+                "name": "discoverGitHubProjects",
+                "input": "cursor?: string",
+                "output": "项目名、仓库身份和默认分支提交",
+                "description": "通过 GitHub GraphQL 分页读取当前账号拥有的仓库，默认分支具有可解析的 .Superwork/project.json 和非空 name 即列出。按 GitHub owner/repo 忽略大小写匹配本地 origin，同仓库优先本地。仓库名首字母 A–Z 转大写分组，其余位于根目录。无 GitHub 来源的本地项目沿用工作区分组。",
+                "inputExample": "viewer.repositories(first:50,ownerAffiliations:[OWNER])",
+                "outputExample": "[{id:\"B01-Superwork\",name:\"B01 Superwork\",repository:{owner:\"Zlh23\",name:\"B01-Superwork\"},commitSha:\"…\"}]"
               }
             ],
             "scope": "external",
@@ -689,12 +697,12 @@
     {
       "id": "browse-project-folders",
       "title": "按文件夹选择项目",
-      "descriptionMarkdown": "在工具栏切换项目时，先确认 Backend 可读取 `SUPERWORK_PROJECTS_ROOT` 对应的工作区。点击当前项目名，展开文件夹并选择项目：展开 `A/` 后可选 A01-DevConsole、A02-FileKit、A03-WorkspaceUI 或 A04-Algorithm；展开 `B/` 后可选 B01-Superwork。切换成功后，地址栏的 project 与页面内容指向所选项目。文件夹只控制展开和收起。\n\n项目只放在工作区第一层或第二层，第三层及以下不搜索。新项目应在实际目录下具有可读的 `.Superwork/project.json` 和非空 `name`。遇到项目后停止向内搜索。若项目未出现，检查上级是否已是项目、文件是否有效，以及路径是否经过隐藏目录、node_modules 或符号链接。调用 `list_projects` 对照 `folders` 和 `id`，同名目录按返回的项目键打开。"
+      "descriptionMarkdown": "在工具栏切换项目时，先确认 Backend 可读取 `SUPERWORK_PROJECTS_ROOT` 对应的工作区。点击当前项目名，展开文件夹并选择项目：展开 `A/` 后可选 A01-DevConsole、A02-FileKit、A03-WorkspaceUI 或 A04-Algorithm；展开 `B/` 后可选 B01-Superwork。切换成功后，地址栏的 project 与页面内容指向所选项目。文件夹只控制展开和收起。\n\n本地项目只放在工作区第一层或第二层，第三层及以下不搜索。新项目应在实际目录下具有可读的 `.Superwork/project.json` 和非空 `name`。遇到项目后停止向内搜索。若项目未出现，检查上级是否已是项目、文件是否有效，以及路径是否经过隐藏目录、node_modules 或符号链接。调用 `list_projects` 对照 `folders` 和 `id`，同名目录按返回的项目键打开。\n\n通过 GitHub GraphQL 分页读取当前账号拥有的仓库，默认分支具有可解析的 .Superwork/project.json 和非空 name 即列出。按 GitHub owner/repo 忽略大小写匹配本地 origin，同仓库优先本地。仓库名首字母 A–Z 转大写分组，其余位于根目录。无 GitHub 来源的本地项目沿用工作区分组。"
     },
     {
       "id": "manage-private-project-registry",
-      "title": "管理私有项目登记",
-      "descriptionMarkdown": "## 适用场景\n在 B01 中整理工作区项目目录，或读取尚未克隆到本机的项目 Superwork 文档时使用。\n\n## 登记与读取\n1. 调用 `read_private_project_registry` 读取 superwork-data 当前清单和 `blobSha`。清单只保存项目 ID、名称、最多两层文件夹、GitHub 仓库、分支和 `.Superwork` 路径。\n2. 根据该仓库指定分支的真实 `.Superwork/project.json` 确认项目存在，再通过 `write_private_project_registry` 提交完整清单；把读取到的 `blobSha` 作为 `expectedBlobSha`，使用有意义的提交说明。\n3. 并发冲突时重新读取清单、合并后再提交。认证失败检查本机 GitHub CLI 登录或 `SUPERWORK_GITHUB_TOKEN`，不要将令牌写入登记文件或输出。\n4. `list_projects` 与工作区选择器合并本地项目和远端登记；本地项目优先。选择未克隆项目时，B01 从登记分支读取该提交的 `.Superwork` 文件到用户缓存目录，不创建项目占位目录，也不下载项目源码。\n5. 远端只读项目可读项目地图、实体、Roadmap 与文档搜索；读取源码以及所有项目文档写入仍要求本地 checkout。将项目克隆到工作区后，本地文档自动优先。\n\n## 完成标准\n登记引用已由远端主线文档核实；读取结果显示正确项目且没有创建占位目录；更新返回新的 main commit 和 blob SHA。"
+      "title": "自动发现 GitHub 项目",
+      "descriptionMarkdown": "在不同设备查看同一账号的项目时使用。\n\n1. 在 Backend 所在环境登录 GitHub CLI，或配置可读项目的 SUPERWORK_GITHUB_TOKEN。无需另设清单仓库。\n2. 打开工作台项目选择器或调用 list_projects。通过 GitHub GraphQL 分页读取当前账号拥有的仓库，默认分支具有可解析的 .Superwork/project.json 和非空 name 即列出。按 GitHub owner/repo 忽略大小写匹配本地 origin，同仓库优先本地。仓库名首字母 A–Z 转大写分组，其余位于根目录。无 GitHub 来源的本地项目沿用工作区分组。\n3. 后端启动时扫描，此后约每五分钟刷新，变化通过目录事件通知工作台。失败时保留进程内最近一次成功结果，约三十秒后重试。未发现时检查账号、访问权限和默认分支上的清单。\n4. 使用返回的 id 打开项目。远端项目只缓存该提交的 .Superwork 文档，格式不符合当前契约时查看具体错误。需编辑或读源码时将仓库克隆到工作区。目录中同一仓库仅出现一次，source 为 local 或 remote 即可核对来源。"
     }
   ]
 }

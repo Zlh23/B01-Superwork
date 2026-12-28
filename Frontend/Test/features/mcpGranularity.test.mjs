@@ -93,6 +93,9 @@ test("MCP reads stay scoped and ID roadmap edits are atomic", async () => {
       summary: { total: 1, passed: 1, failed: 0, review: 0, untested: 0 },
     }), /已完成/u);
     task.status = registeredStatus;
+    for (const entry of roadmapDocument.launchPlans.current.tasks.slice(0, 2)) {
+      entry.details += " paginationfixture";
+    }
     await writeFile(path.join(fixture, ".Superwork/roadmap.json"), `${JSON.stringify(roadmapDocument, null, 2)}\n`);
     task.acceptanceEvidence = Array.from({ length: 500 }, (_, index) => `${index}: ${"historical evidence ".repeat(80)}`);
     await writeFile(path.join(fixture, ".Superwork/roadmap.json"), `${JSON.stringify(roadmapDocument, null, 2)}\n`);
@@ -113,10 +116,10 @@ test("MCP reads stay scoped and ID roadmap edits are atomic", async () => {
     for (const key of ["documents", "historicalEvidence", "selectedTests", "currentTests"]) assert.equal(key in compactContext, false);
     const found = await payload("query_tasks", { projectKey: "fixture", query: task.title });
     assert.equal(found.tasks.find(item => item.id === task.id)?.milestones[0].id, task.milestoneIds[0]);
-    const searchPage = await payload("query_tasks", { projectKey: "fixture", query: "MCP", limit: 1 });
+    const searchPage = await payload("query_tasks", { projectKey: "fixture", query: "paginationfixture", limit: 1 });
     assert.equal(searchPage.nextOffset, 1);
-    const second = await payload("query_tasks", { projectKey: "fixture", query: "MCP", limit: 1, offset: 1 });
-    assert.notEqual(second.tasks[0]?.id, searchPage.tasks[0]?.id);
+    const second = await payload("query_tasks", { projectKey: "fixture", query: "paginationfixture", limit: 1, offset: 1 });
+    assert.notEqual(second.tasks[0].id, searchPage.tasks[0].id);
     const emptySearch = await payload("query_tasks", { projectKey: "fixture", query: "zzzzxmissingwordzzzzx" });
     assert.deepEqual(emptySearch.tasks, []);
     assert.equal(emptySearch.nextOffset, null);

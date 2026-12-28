@@ -1,3 +1,4 @@
+import { watchGitHubProjects } from "./ProjectData/githubProjects";
 import { os, eventIterator } from "@orpc/server";
 import { z } from "zod";
 import { createProjectsCatalogWatcher, resolveProjectDirectory } from "./ProjectData/localWorkspaceData";
@@ -22,7 +23,12 @@ async function* projectEvents(project: string, catalog: boolean, signal?: AbortS
   const push = (event: z.infer<typeof projectEventSchema>) => { queue.push(event); wake?.(); wake = undefined; };
   let stop = () => {};
   try {
-    if (catalog) stop = createProjectsCatalogWatcher(() => push({type:"change",project:"",revision:Date.now(),areas:["catalog"]}));
+    if (catalog) {
+      const notify = () => push({type:"change", project:"", revision:Date.now(), areas:["catalog"]});
+      const stopLocal = createProjectsCatalogWatcher(notify);
+      const stopRemote = watchGitHubProjects(notify);
+      stop = () => { stopLocal(); stopRemote(); };
+    }
     else {
       const root = await resolveProjectDirectory(project);
       let revision = 0;

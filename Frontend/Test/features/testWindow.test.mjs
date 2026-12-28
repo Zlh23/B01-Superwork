@@ -16,6 +16,9 @@ superworkTest(
     assert.match(componentSource, /summaryPassed/u);
     assert.match(componentSource, /summaryFailed/u);
     assert.match(componentSource, /summaryUntested/u);
+    assert.match(componentSource, /embedded\?: boolean/u);
+    assert.match(componentSource, /embeddedWindow/u);
+    assert.match(componentSource, /project-test-window/u);
     assert.match(componentSource, /<h4>预期结果<\/h4>/u);
     assert.match(componentSource, /<h4>实际结果<\/h4>/u);
     assert.match(componentSource, /<h4>诊断与输出<\/h4>/u);

@@ -100,7 +100,18 @@ async function mountWorkbench(t, query = "", { sourceInventory, ownedTests = [],
       if (procedure === "roadmap/versions") return Response.json({ json: { versions: [], tag: "", commit: "", launchPlan: null, milestones: [], hasSnapshot: false, hasLaunchPlan: false } });
       if (procedure === "project/archivePreview") { archivePreviewCalls.push(JSON.parse(init?.body || "{}").json || {}); return Response.json({ json: archivePreview }); }
       if (procedure === "testRuns/list") return Response.json({ json: { runs: [] } });
-      if (procedure === "testRuns/current") return Response.json({ json: { ownedTests, cases } });
+      if (procedure === "testRuns/current") return Response.json({ json: {
+        projectKey: projectName, observedAt: "2026-12-28T00:00:00.000Z", sourceRevision: "a".repeat(64),
+        state: cases.some(item => item.state === "failed") ? "failed" : cases.length ? "passed" : "untested",
+        summary: {
+          total: cases.length,
+          passed: cases.filter(item => item.state === "passed").length,
+          failed: cases.filter(item => item.state === "failed").length,
+          review: cases.filter(item => item.state === "review").length,
+          untested: cases.filter(item => item.state === "untested").length,
+        },
+        ownedTests, cases,
+      } });
       if (procedure === "events/subscribe") { rpcEventUrls.push(url.pathname); return new Response(new ReadableStream({ start(controller) { controller.enqueue(new TextEncoder().encode("data: " + JSON.stringify({ json: { type: "ready", project: "", revision: 0, areas: [] } }) + "\n\n")); controller.enqueue(new TextEncoder().encode("data: " + JSON.stringify({ json: { type: "snapshot", project: "", revision: 1, areas: ["catalog"] } }) + "\n\n")); } }), { headers: { "content-type": "text/event-stream" } }); }
       return Response.json({ json: {} });
     }
@@ -243,7 +254,7 @@ test("Project explanation opens the overview overlay and preserves workflow navi
   assert.equal(close.getAttribute("aria-expanded"), "true");
   assert.ok(close.compareDocumentPosition(overlay.querySelector(".project-workflow-overlay__purpose h2")) & dom.window.Node.DOCUMENT_POSITION_FOLLOWING, "project purpose appears after the fixed toggle button");
   const tabs = [...overlay.querySelectorAll('[role="tab"]')];
-  assert.deepEqual(tabs.map(tab => tab.textContent.trim().split(/\s+/u)[0]), ["概览", "任务", "工作流", "资料"]);
+  assert.deepEqual(tabs.map(tab => tab.textContent.trim().split(/\s+/u)[0]), ["概览", "任务", "工作流", "测试", "资料"]);
   assert.equal(tabs[0].getAttribute("aria-selected"), "true", "overview is selected by default");
   assert.match(overlay.textContent || "", /A sample workbench\./);
   assert.match(overlay.textContent || "", /项目概览/);
@@ -258,7 +269,7 @@ test("Project explanation opens the overview overlay and preserves workflow navi
   for (const tab of [tabs[1], tabs[3]]) {
     await act(async () => { tab.click(); await flush(); });
     const tabSeparators = [...overlay.querySelectorAll('[role="separator"]')];
-    assert.equal(tabSeparators.length, 1, `${tab.textContent.trim()} keeps its draggable left-right divider`);
+    assert.equal(tabSeparators.length, tab.textContent.includes("测试") ? 2 : 1, `${tab.textContent.trim()} keeps its expected draggable dividers`);
     assert.ok(tabSeparators[0].getAttribute("aria-label"));
   }
   await act(async () => { tabs[2].click(); await flush(); });
@@ -281,13 +292,14 @@ test("Project overlay shows a task, opens it in the right reader, and follows it
     id: "active-task", title: "补齐项目入口", details: "把任务详情接入项目说明浮层。", milestoneIds: ["active-milestone"],
     acceptanceCriteria: ["任务能从浮层打开到右侧阅读器。"], status: "in_progress",
     relatedDocuments: [{ kind: "feature", domainId: "workspace-domain", id: "feature-a" }],
-    testTargets: [], acceptanceEvidence: [],
+    testTargets: [{ kind: "domain", id: "workspace-domain" }], acceptanceEvidence: [],
   }];
   const milestones = [{ id: "active-milestone", title: "项目概览浮层", details: "", status: "current" }];
   const { dom, flush } = await mountWorkbench(t, "", { tasks, milestones });
   const document = dom.window.document;
   await act(async () => { document.querySelector(".project-graph__purpose-trigger").click(); await flush(); });
   const overlay = document.querySelector(".project-workflow-overlay");
+  assert.equal(document.querySelector(".project-plan-test-button"), null, "the toolbar no longer owns a separate test button");
   const taskTab = [...overlay.querySelectorAll('[role="tab"]')].find(tab => tab.textContent.trim().startsWith("任务"));
   assert.ok(taskTab);
   await act(async () => { taskTab.click(); await flush(); await flush(); });
@@ -299,6 +311,16 @@ test("Project overlay shows a task, opens it in the right reader, and follows it
   assert.ok(openRight, "the task detail offers an action to open in the existing right reader");
   await act(async () => { openRight.click(); await flush(); await flush(); });
   assert.match(document.querySelector(".workbench-task-reader")?.textContent || "", /补齐项目入口/u);
+  const taskRelatedTab = [...document.querySelectorAll(".project-plan-task-detail-tabs [role='tab']")].find(tab => tab.textContent.includes("关联"));
+  assert.ok(taskRelatedTab);
+  await act(async () => { taskRelatedTab.click(); await flush(); });
+  const openTests = document.querySelector(".project-plan-launch-task__tests button");
+  assert.ok(openTests, "task test targets remain actionable from the reader");
+  await act(async () => { openTests.click(); for (let index = 0; index < 8; index += 1) await flush(); });
+  const testsTab = [...overlay.querySelectorAll('[role="tab"]')].find(tab => tab.textContent.includes("测试"));
+  assert.equal(testsTab?.getAttribute("aria-selected"), "true", "task test targets open the tests page inside project guidance");
+  assert.match(overlay.querySelector(".project-test-window")?.textContent || "", /Workspace/u);
+  await act(async () => { taskTab.click(); await flush(); });
   assert.ok([...overlay.querySelectorAll("button")].some(button => button.textContent.includes("项目选择行为")), "the task exposes its related Feature document");
   const relatedDocument = [...overlay.querySelectorAll("button")].find(button => button.textContent.includes("项目选择行为"));
   await act(async () => { relatedDocument.click(); await flush(); });
@@ -333,7 +355,7 @@ test("Project materials show a read-only archive preview from the selected proje
   assert.equal(overlay.querySelectorAll("button").length > 0, true, "materials remain navigable as read-only information");
 });
 
-test("Project resources separate registered test IDs from native child cases", async t => {
+test("Project guide owns the complete test view and resources omit test lists", async t => {
   const testCatalog = {
     features: [], interfaces: [], domains: [], environments: [],
     project: [{ id: "registered#suite", title: "登记测试标题", targets: [{ kind: "project", id: projectName }], verification: "检查登记覆盖。", expectedOutput: "通过。", files: ["Frontend/Test/registered.test.mjs"], command: ["node", "--test"], workingDirectory: ".", judge: "exit-code" }],
@@ -351,23 +373,22 @@ test("Project resources separate registered test IDs from native child cases", a
   const document = dom.window.document;
   await act(async () => { document.querySelector(".project-graph__purpose-trigger").click(); await flush(); });
   const overlay = document.querySelector(".project-workflow-overlay");
+  assert.equal(document.querySelector(".project-plan-test-button"), null, "the toolbar no longer owns a separate test button");
   const resourcesTab = [...overlay.querySelectorAll('[role="tab"]')].find(tab => tab.textContent.trim().startsWith("资料"));
   assert.ok(resourcesTab);
   await act(async () => { resourcesTab.click(); await flush(); await flush(); });
-  const registeredItem = [...overlay.querySelectorAll(".project-workflow-overlay__item")].find(item => item.textContent.includes("登记测试"));
-  const nativeItem = [...overlay.querySelectorAll(".project-workflow-overlay__item")].find(item => item.textContent.includes("原生子用例"));
-  assert.ok(registeredItem);
-  assert.ok(nativeItem);
+  const resourceItems = [...overlay.querySelectorAll(".project-workflow-overlay__item")].map(item => item.textContent || "");
+  assert.ok(resourceItems.some(item => item.includes("启动与连接")));
+  assert.ok(resourceItems.some(item => item.includes("归档预览")));
+  assert.ok(resourceItems.every(item => !/登记测试|原生子用例/u.test(item)));
+  assert.doesNotMatch(overlay.querySelector(".project-workflow-overlay__description")?.textContent || "", /登记测试标题|原生子用例标题/u);
 
-  await act(async () => { registeredItem.click(); await flush(); await flush(); });
-  let details = overlay.querySelector(".project-workflow-overlay__description")?.textContent || "";
-  assert.match(details, /登记测试标题/u);
-  assert.doesNotMatch(details, /原生子用例标题/u);
-
-  await act(async () => { nativeItem.click(); await flush(); await flush(); });
-  details = overlay.querySelector(".project-workflow-overlay__description")?.textContent || "";
-  assert.match(details, /原生子用例标题/u);
-  assert.doesNotMatch(details, /登记测试标题/u);
+  const testsTab = [...overlay.querySelectorAll('[role="tab"]')].find(item => item.textContent.includes("测试"));
+  assert.ok(testsTab, "the project guide exposes tests as a top-level section");
+  await act(async () => { testsTab.click(); for (let index = 0; index < 10; index += 1) await flush(); });
+  assert.ok(overlay.querySelector(".project-test-window"), "the existing test view is embedded in the project guide");
+  assert.match(overlay.querySelector(".project-test-window")?.textContent || "", /测试项/u, "the embedded view retains the test panels and filters");
+  assert.equal(overlay.querySelector(".project-test-window")?.getAttribute("aria-modal"), null, "embedded tests do not create a second modal backdrop");
 });
 
 test("Project milestones are removed from home and the document reader fills the workspace", async t => {

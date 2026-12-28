@@ -73,13 +73,11 @@ test("MCP Streamable HTTP initialize 与 tools/list 可用", async () => {
     "query_test_results",
     "read_document_relations",
     "read_entity",
-    "read_private_project_registry",
     "read_project_map",
     "read_project_tests",
     "resolve_test_review",
     "run_project_tests",
     "search_project",
-    "write_private_project_registry",
   ]);
 
   const previousEmbeddingUrl = process.env.SUPERWORK_EMBEDDING_BASE_URL;

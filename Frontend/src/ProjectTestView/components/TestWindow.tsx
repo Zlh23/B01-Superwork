@@ -58,9 +58,9 @@ function formatTime(value: string) {
   return Number.isNaN(date.valueOf()) ? value : date.toLocaleString();
 }
 
-type TestWindowProps = { projectKey: string; projectId: string; projectName: string; environments: Array<Pick<SuperworkEnvironment, "id" | "name">>; externalEnvironments?: ProjectGraphExternalEnvironment[]; domains: SuperworkDomain[]; testRunsRevision: number; initialTarget?: TestRunScope; onClose: () => void };
+type TestWindowProps = { projectKey: string; projectId: string; projectName: string; environments: Array<Pick<SuperworkEnvironment, "id" | "name">>; externalEnvironments?: ProjectGraphExternalEnvironment[]; domains: SuperworkDomain[]; testRunsRevision: number; initialTarget?: TestRunScope; embedded?: boolean; onClose: () => void };
 export function TestWindow(props: TestWindowProps) {
-  const { projectKey, projectId, projectName, environments, externalEnvironments = [], domains, testRunsRevision, initialTarget, onClose } = props;
+  const { projectKey, projectId, projectName, environments, externalEnvironments = [], domains, testRunsRevision, initialTarget, embedded = false, onClose } = props;
   const [runs, setRuns] = useState<TestRunSummary[]>([]);
   const [currentStatus, setCurrentStatus] = useState<CurrentTestStatus | null>(null);
   const [activeReport, setActiveReport] = useState<TestRunReport | null>(null);
@@ -210,14 +210,14 @@ export function TestWindow(props: TestWindowProps) {
     </details>;
   };
 
-  return <div className={styles.backdrop} onMouseDown={event => { if (event.target === event.currentTarget) onClose(); }}>
-      <section ref={windowRef} className={styles.window} role="dialog" aria-modal="true" aria-labelledby="project-test-title" tabIndex={-1}>
+  return <div className={embedded ? styles.embeddedRoot : styles.backdrop} onMouseDown={event => { if (!embedded && event.target === event.currentTarget) onClose(); }}>
+      <section ref={windowRef} className={`project-test-window ${styles.window}${embedded ? ` ${styles.embeddedWindow}` : ""}`} role="dialog" aria-modal={embedded ? undefined : "true"} aria-labelledby="project-test-title" tabIndex={-1}>
         <header className={styles.header}>
           <div className={styles.headerTitle}><h2 id="project-test-title">项目测试{initialTarget ? ` · ${scopeTitle(initialTarget, targetLabels, projectName)}` : ""}</h2><span className={styles.project}>{projectName}</span></div>
           <div className={styles.headerActions}>
             {currentSelected && currentStatus ? <div className={styles.headerRun}><StateBadge state={currentStatus.state} /><small>测试项</small><small>{currentStatus.sourceRevision.slice(0, 10)}</small></div>
               : activeRun ? <div className={styles.headerRun}><StateBadge state={activeRun.state} /><small>{scopeTitle(activeRun.scope, targetLabels, projectName)}</small><small>{shortSha(activeRun.commit)}</small></div> : null}
-            <button type="button" className={styles.close} onClick={onClose} aria-label="关闭测试" title="关闭">×</button>
+            <button type="button" className={styles.close} onClick={onClose} aria-label={embedded ? "返回项目说明" : "关闭测试"} title={embedded ? "返回项目说明" : "关闭测试"}>×</button>
           </div>
         </header>
         <section className={styles.summary} aria-label="测试结果">

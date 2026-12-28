@@ -23,7 +23,7 @@ import { DiagnosticsConsolePanel } from "./DiagnosticsConsolePanel";
 import { RoadmapPanel } from "./RoadmapPanel";
 import type { CurrentVersionDocumentReference, CurrentVersionTask } from "../../../../Backend/src/ProjectData/roadmapContract";
 import type { ProjectDocumentComparisonSnapshot } from "../../../../Backend/src/ProjectData/projectDocumentComparison";
-import type { CurrentTestStatus } from "../../../../Backend/src/ProjectValidation/testRunContract";
+import type { CurrentTestStatus, TestRunScope } from "../../../../Backend/src/ProjectValidation/testRunContract";
 import { orpc } from "../../orpc/client";
 import { deriveTestStatusIndicators } from "../../ProjectTestView/testPresentation";
 import { compareEntity } from "../../ProjectExplorer/documentComparison";
@@ -140,10 +140,19 @@ function DocumentWorkbenchContent({initialProjects,initialListError=""}:Props) {
   const [toolbarActionsTarget,setToolbarActionsTarget]=useState<HTMLDivElement|null>(null);
   const [toolbarVersionTarget,setToolbarVersionTarget]=useState<HTMLDivElement|null>(null);
   const [guideTarget,setGuideTarget]=useState<HTMLDivElement|null>(null);
+  const [projectTestRequest,setProjectTestRequest]=useState<{projectKey:string;id:number;target?:TestRunScope}|null>(null);
   if(projectWorkflowProjectKey && projectWorkflowProjectKey!==workspace.selected)setProjectWorkflowProjectKey(null);
   const projectWorkflowOpen=projectWorkflowProjectKey===workspace.selected&&Boolean(workspace.selected);
-  const closeProjectWorkflow=useCallback(()=>setProjectWorkflowProjectKey(null),[]);
-  const toggleProjectWorkflow=useCallback(()=>setProjectWorkflowProjectKey(current=>current===workspace.selected?null:workspace.selected),[workspace.selected]);
+  const closeProjectWorkflow=useCallback(()=>{setProjectWorkflowProjectKey(null);setProjectTestRequest(null);},[]);
+  const toggleProjectWorkflow=useCallback(()=>{
+    if(projectWorkflowProjectKey===workspace.selected){setProjectTestRequest(null);setProjectWorkflowProjectKey(null);}
+    else {setProjectTestRequest(null);setProjectWorkflowProjectKey(workspace.selected);}
+  },[projectWorkflowProjectKey,workspace.selected]);
+  const openProjectTests=useCallback((target?:TestRunScope)=>{
+    if(!workspace.selected)return;
+    setProjectWorkflowProjectKey(workspace.selected);
+    setProjectTestRequest(current=>({projectKey:workspace.selected,id:(current?.projectKey===workspace.selected?current.id:0)+1,target}));
+  },[workspace.selected]);
   useLayoutEffect(()=>{
     const root=rootRef.current;
     if(!root)return;
@@ -404,10 +413,11 @@ function DocumentWorkbenchContent({initialProjects,initialListError=""}:Props) {
         <header className="workbench-global-toolbar-row">{projectToolbar}</header>
         <section className="workbench-card workbench-primary-pane" aria-label="项目与文档">{nestedLayout ? <WorkspaceLayoutTree definition={nestedLayout} splitProps={{projectReader:{className:"workbench-primary-pane__content",style:{"--domain-accent":domainAccent} as CSSProperties}}} renderRegion={region => region === "documentReader" ? readerPane : null}/> : null}
         {workspace.selected
-              ? <RoadmapPanel key={workspace.selected} hideMilestones projectKey={workspace.selected} projectId={payload?.project.id||workspace.selected} projectName={payload?.project.name||selectedProjectName} environments={scopedEnvironments.map(({id,name})=>({id,name}))} externalEnvironments={payload?.project.projectGraph.externalEnvironments} domains={scopedEnvironments.flatMap(environment=>environment.domains)} roadmapRevision={workspace.roadmapRevision} testRunsRevision={workspace.testRunsRevision} onOpenDocument={openRelatedDocument} comparisonEnabled={comparisonEnabled} comparisonLoading={documentComparison.projectKey===workspace.selected&&documentComparison.targetVersion===activePlanVersion&&documentComparison.loading} comparisonTag={documentComparison.projectKey===workspace.selected?documentComparison.tag:""} comparisonError={documentComparison.projectKey===workspace.selected?documentComparison.error:""} onToggleComparison={()=>void toggleDocumentComparison()} onSelectedVersionChange={value=>{setTaskFocus(null);setSelectedPlanVersion({projectKey:workspace.selected,value});}} readerTaskId={focusedTask?.id} readerTarget={focusedTask ? taskReaderTarget : null} onSelectTask={selectTask}
+              ? <RoadmapPanel key={workspace.selected} hideMilestones projectKey={workspace.selected} projectId={payload?.project.id||workspace.selected} projectName={payload?.project.name||selectedProjectName} environments={scopedEnvironments.map(({id,name})=>({id,name}))} externalEnvironments={payload?.project.projectGraph.externalEnvironments} domains={scopedEnvironments.flatMap(environment=>environment.domains)} roadmapRevision={workspace.roadmapRevision} testRunsRevision={workspace.testRunsRevision} onOpenDocument={openRelatedDocument} onOpenTests={openProjectTests} comparisonEnabled={comparisonEnabled} comparisonLoading={documentComparison.projectKey===workspace.selected&&documentComparison.targetVersion===activePlanVersion&&documentComparison.loading} comparisonTag={documentComparison.projectKey===workspace.selected?documentComparison.tag:""} comparisonError={documentComparison.projectKey===workspace.selected?documentComparison.error:""} onToggleComparison={()=>void toggleDocumentComparison()} onSelectedVersionChange={value=>{setTaskFocus(null);setSelectedPlanVersion({projectKey:workspace.selected,value});}} readerTaskId={focusedTask?.id} readerTarget={focusedTask ? taskReaderTarget : null} onSelectTask={selectTask}
                 guide={projectWorkflowOpen && guideTarget && projectWorkflowBounds && payload ? {
                   target: guideTarget, style: projectWorkflowBounds, payload, testStatus, onClose: closeProjectWorkflow,
                   revision: workspace.liveRevision,
+                  testRequest: projectTestRequest?.projectKey===workspace.selected?projectTestRequest:undefined,
                 } : undefined}
                 toolbarActionsTarget={toolbarActionsTarget} toolbarVersionTarget={toolbarVersionTarget}/>
               : null}

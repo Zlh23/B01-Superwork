@@ -1,15 +1,18 @@
 "use client";
 
-import { useEffect, useState, type CSSProperties, type ReactNode } from "react";
+import { lazy, Suspense, useEffect, useState, type CSSProperties, type ReactNode } from "react";
 import { Tabs, WorkspaceLayoutProvider, WorkspaceLayoutTree, type WorkspaceSplitDefinition } from "@a03/workspace-ui";
 import type { ArchivePreview } from "../../../../Backend/src/ProjectData/archivePreview";
 import type { SuperworkProjectData } from "../../../../Backend/src/ProjectData/localWorkspaceContract";
 import type { CurrentVersionTask, CurrentVersionDocumentReference, RoadmapDocument } from "../../../../Backend/src/ProjectData/roadmapContract";
 import type { CurrentTestStatus, TestRunSummary } from "../../../../Backend/src/ProjectValidation/testRunContract";
+import type { TestRunScope } from "../../../../Backend/src/ProjectValidation/testRunContract";
 import { MarkdownView } from "../../ProjectExplorer/components/MarkdownView";
 import { orpc } from "../../orpc/client";
 import { GUIDE_RESOURCES, ProjectGuideResources } from "./ProjectGuideResources";
 import { GuideTaskDetail, GuideTaskList, evidenceRun } from "./ProjectGuideTasks";
+
+const TestWindow = lazy(() => import("../../ProjectTestView/components/TestWindow").then(module => ({ default: module.TestWindow })));
 
 export type ProjectGuideHost = {
   target: HTMLElement;
@@ -17,6 +20,7 @@ export type ProjectGuideHost = {
   payload: SuperworkProjectData;
   testStatus: CurrentTestStatus | null;
   revision: number;
+  testRequest?: { id: number; target?: TestRunScope };
   onClose: () => void;
 };
 
@@ -25,6 +29,7 @@ type Props = ProjectGuideHost & {
   document: RoadmapDocument | null;
   roadmapError: string;
   runs: TestRunSummary[];
+  testRunsRevision: number;
   onOpenTask: (task: CurrentVersionTask) => void;
   onOpenDocument: (reference: CurrentVersionDocumentReference) => void;
 };
@@ -94,11 +99,13 @@ function Directory({ title, list, detail, selection, compact }: {
 
 type Resource = keyof typeof GUIDE_RESOURCES;
 
-export function ProjectWorkflowOverlay({ projectKey, document, payload, style, testStatus, revision, roadmapError, runs, onOpenTask, onOpenDocument, onClose }: Props) {
+export function ProjectWorkflowOverlay({ projectKey, document, payload, style, testStatus, revision, roadmapError, runs, testRunsRevision, testRequest, onOpenTask, onOpenDocument, onClose }: Props) {
   const [tab, setTab] = useState("overview");
   const [taskId, setTaskId] = useState("");
   const [workflowId, setWorkflowId] = useState("");
   const [section, setSection] = useState<Resource>("startup");
+  const [testTarget, setTestTarget] = useState<TestRunScope | null>(null);
+  const [testReturnTab, setTestReturnTab] = useState("overview");
   const { preview, reload } = useArchivePreview(projectKey, revision);
   const { project } = payload;
   const { workflows } = project;
@@ -114,7 +121,6 @@ export function ProjectWorkflowOverlay({ projectKey, document, payload, style, t
     .sort((a, b) => (b.date ?? "").localeCompare(a.date ?? "")).slice(0, 3);
   const tests = separateTests(payload, testStatus);
   const passed = tests?.registered.filter(test => test.state === "passed").length ?? 0;
-  const stale = tests?.native.filter(test => test.freshness === "stale").length ?? 0;
   const release = workflows.find(item => item.id === "finish-milestone-and-release");
   const start = workflows.find(item => item.id === "start-or-resume-work");
   const compact = Number(style.width) > 0 && Number(style.width) < 440;
@@ -122,15 +128,24 @@ export function ProjectWorkflowOverlay({ projectKey, document, payload, style, t
   const openWorkflow = (id: string) => { setWorkflowId(id); setTab("workflows"); };
   const openResource = (id: Resource) => { setSection(id); setTab("resources"); };
   const openTask = (id: string) => { setTaskId(id); setTab("tasks"); };
+  const openTests = (target?: TestRunScope) => { setTestReturnTab(tab === "tests" ? "overview" : tab); setTestTarget(target ?? null); setTab("tests"); };
+  const closeTests = () => { setTestTarget(null); setTab(testReturnTab === "tests" ? "overview" : testReturnTab); };
   const openDocument = (reference: CurrentVersionDocumentReference) => { onClose(); onOpenDocument(reference); };
 
   useEffect(() => {
+    if (!testRequest) return;
+    setTestReturnTab("tasks");
+    setTestTarget(testRequest.target ?? null);
+    setTab("tests");
+  }, [testRequest]);
+
+  useEffect(() => {
     const handleKeyDown = (event: KeyboardEvent) => {
-      if (event.key === "Escape" && !event.defaultPrevented) onClose();
+      if (event.key === "Escape" && !event.defaultPrevented && tab !== "tests") onClose();
     };
     window.addEventListener("keydown", handleKeyDown);
     return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [onClose]);
+  }, [onClose, tab]);
 
   const overview = <section className="project-workflow-overlay__purpose">
     <div className="guide-spread">
@@ -141,7 +156,7 @@ export function ProjectWorkflowOverlay({ projectKey, document, payload, style, t
     <div className="guide-metrics">
       <button type="button" onClick={() => setTab("tasks")}><strong>{plan ? completed.length : "—"} {plan && <small>/ {tasks.length}</small>}</strong>任务已完成</button>
       <button type="button" onClick={() => openResource("archive")}><strong>{document ? openMilestones.length : "—"} <small>个</small></strong>里程碑未归档</button>
-      <button type="button" onClick={() => openResource("registered")}>
+      <button type="button" onClick={() => openTests()}>
         <strong className={tests?.registered.length && passed === tests.registered.length ? "guide-success" : ""}>{tests ? passed : "—"} {tests && <small>/ {tests.registered.length}</small>}</strong>登记测试通过
       </button>
     </div>
@@ -151,13 +166,13 @@ export function ProjectWorkflowOverlay({ projectKey, document, payload, style, t
     <div className="guide-checks">
       {!document && <p className="guide-muted">{taskEmpty}</p>}
       {next && <GuideRow icon="tasks" title={next.title} hint={next.status === "in_progress" ? "进行中 · 查看完成标准和验收记录" : "计划中 · 查看任务说明"} onClick={() => openTask(next.id)} />}
-      {tests && passed < tests.registered.length && <GuideRow icon="tasks" title={`核对 ${tests.registered.length - passed} 项未通过的登记测试`} onClick={() => openResource("registered")} />}
-      {!tests && <GuideRow icon="tasks" title="暂未取得登记测试状态" hint={payload.testCatalogError} onClick={() => openResource("registered")} />}
+      {tests && passed < tests.registered.length && <GuideRow icon="tasks" title={`核对 ${tests.registered.length - passed} 项未通过的登记测试`} onClick={() => openTests()} />}
+      {!tests && <GuideRow icon="tasks" title="暂未取得登记测试状态" hint={payload.testCatalogError} onClick={() => openTests()} />}
       <GuideRow icon={preview.data && !preview.data.changes.length ? "done" : "branch"}
         title={preview.data?.changes.length ? "核对归档范围" : "归档预览"}
         hint={preview.data ? `${preview.data.branch || "HEAD 分离"} · ${preview.data.changes.length ? `${preview.data.changes.length} 个文件有变更` : "工作区没有改动"}` : preview.error || "正在读取 Git 状态…"}
         onClick={() => openResource("archive")} />
-      {stale > 0 && <GuideRow icon="clock" title={`查看 ${stale} 条过期子用例`} hint="与可直接执行的登记测试分开统计" onClick={() => openResource("native")} />}
+      {tests?.native.some(test => test.freshness === "stale") && <GuideRow icon="clock" title={`查看 ${tests.native.filter(test => test.freshness === "stale").length} 条过期子用例`} hint="与登记测试一起查看" onClick={() => openTests()} />}
       {(payload.rootErrors.length > 0 || payload.rootWarnings.length > 0) && <GuideRow icon="resources" title="检查项目文档" hint={`${payload.rootErrors.length} 个错误 · ${payload.rootWarnings.length} 个警告`} onClick={() => openResource("version")} />}
     </div>
     {recent.length > 0 && <>
@@ -174,7 +189,7 @@ export function ProjectWorkflowOverlay({ projectKey, document, payload, style, t
   return <section className="project-workflow-overlay" style={style} role="dialog" aria-label={`${project.name} 项目说明`}>
     <WorkspaceLayoutProvider definitions={GUIDE_LAYOUT}>
       <Tabs ariaLabel="项目说明分类" className="guide-tabs" listClassName="guide-tablist" tabClassName="guide-tab" panelClassName="guide-panel"
-        value={tab} onValueChange={setTab} items={[
+        value={tab} onValueChange={value => { if (value === "tests") { setTestReturnTab(tab === "tests" ? "overview" : tab); setTestTarget(null); } setTab(value); }} items={[
           { id: "overview", label: <><Icon name="overview" />概览</>, content: overview },
           { id: "tasks", label: <><Icon name="tasks" />任务 {plan && <small>{tasks.length}</small>}</>, content:
             <Directory title="里程碑与任务" compact={compact} selection={task?.id ?? ""}
@@ -186,10 +201,12 @@ export function ProjectWorkflowOverlay({ projectKey, document, payload, style, t
               list={workflows.map(item => <button key={item.id} type="button" className="project-workflow-overlay__item" aria-current={workflow?.id === item.id || undefined} onClick={() => setWorkflowId(item.id)}>{item.title}</button>)}
               detail={workflow ? <><h2>{workflow.title}</h2><MarkdownView markdown={workflow.descriptionMarkdown} className="project-workflow-overlay__markdown" /></>
                 : <p className="guide-muted">此项目尚未添加工作流说明。</p>} /> },
+          { id: "tests", label: <><Icon name="done" />测试 {tests && <small>{passed}/{tests.registered.length}</small>}</>, content:
+            <Suspense fallback={<p className="guide-muted">正在加载项目测试…</p>}><TestWindow key={testTarget ? JSON.stringify(testTarget) : "project"} projectKey={projectKey} projectId={project.id} projectName={project.name} environments={payload.environments.map(({ id, name }) => ({ id, name }))} externalEnvironments={project.projectGraph.externalEnvironments} domains={payload.environments.flatMap(environment => environment.domains)} testRunsRevision={testRunsRevision} initialTarget={testTarget ?? undefined} embedded onClose={closeTests} /></Suspense> },
           { id: "resources", label: <><Icon name="resources" />资料</>, content:
             <Directory title="项目资料" compact={compact} selection={section}
               list={(Object.keys(GUIDE_RESOURCES) as Resource[]).map(id => <button key={id} type="button" className="project-workflow-overlay__item" aria-current={section === id || undefined} onClick={() => setSection(id)}>{GUIDE_RESOURCES[id]}</button>)}
-              detail={<ProjectGuideResources section={section} payload={payload} tests={tests} archive={preview} document={document} onOpenDocument={openDocument} onRefreshArchive={reload} />} /> },
+              detail={<ProjectGuideResources section={section} payload={payload} archive={preview} document={document} onOpenDocument={openDocument} onRefreshArchive={reload} />} /> },
         ]} />
     </WorkspaceLayoutProvider>
   </section>;

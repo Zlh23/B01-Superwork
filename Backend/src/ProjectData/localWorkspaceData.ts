@@ -5,7 +5,7 @@ import path from "node:path";
 import type { ProjectGraph, ProjectWorkflowGuide, SuperworkData, SuperworkDomain, SuperworkDomainSourceFile, SuperworkEnvironment, SuperworkFeature, SuperworkInterface, SuperworkProjectData, TestCatalog, TestCatalogEntry, TestCatalogTargetKind } from "./localWorkspaceContract";
 import type { LocalProjectOption } from "./localWorkspaceContract";
 import { parseInterfaceContractMarkdown } from "./interfaceContract";
-import { materializeRegisteredSuperworkDocuments } from "./privateProjectRegistry";
+import { materializeGitHubDocuments } from "./githubProjects";
 
 type ProjectRecord = { schemaVersion: number; id: string; name: string; purposeMarkdown: string; startupInstructionsMarkdown: string; workflows: ProjectWorkflowGuide[]; projectGraph: ProjectGraph; environmentIds: string[]; interfaceNameErrors: string[] };
 type TestRecord = { schemaVersion: 1; id: "test"; testCatalog: TestCatalog };
@@ -547,7 +547,7 @@ async function readSource(root: string, relative: string): Promise<string> {
 export async function resolveProjectDirectoryForRead(projectKey: string): Promise<string> {
   try { return await resolveProjectDirectory(projectKey); }
   catch (localError) {
-    try { return (await materializeRegisteredSuperworkDocuments(projectKey)).directory; }
+    try { return (await materializeGitHubDocuments(projectKey)).directory; }
     catch { throw localError; }
   }
 }
@@ -561,7 +561,7 @@ export async function loadSuperworkProject(options: { projectName?: string; root
     try { projectDir = await resolveProjectDirectory(options.projectName!, process.env.SUPERWORK_PROJECTS_ROOT); }
     catch (localError) {
       try {
-        projectDir = (await materializeRegisteredSuperworkDocuments(options.projectName!)).directory;
+        projectDir = (await materializeGitHubDocuments(options.projectName!)).directory;
         remoteDocumentsOnly = true;
       } catch { throw localError; }
     }

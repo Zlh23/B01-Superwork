@@ -7,8 +7,6 @@ import {
   applyProjectPatch,
   initializeProjectDocuments,
   listProjectsForMcp,
-  readProjectRegistry,
-  writeProjectRegistry,
   readEntity,
   readEntityContext,
   readProjectMap,
@@ -241,7 +239,7 @@ export function registerSuperworkMcpTools(server: McpServer): void {
     "list_projects",
     {
       title: "列出 Superwork 项目",
-      description: "列出可用项目 ID 与名称。",
+      description: "分页列本地和 GitHub 账号拥有的 Superwork 项目，同一仓库优先本地。",
       inputSchema: z.object({ offset: offsetSchema, limit: limitSchema }).strict(),
     },
     async ({ offset = 0, limit = 50 }) => {
@@ -253,27 +251,6 @@ export function registerSuperworkMcpTools(server: McpServer): void {
       }
     },
   );
-
-  server.registerTool("read_private_project_registry", {
-    title: "读取私有项目登记",
-    description: "读取 superwork-data 中的项目引用清单及 GitHub 版本标识，不返回凭据。",
-    inputSchema: z.object({}).strict(),
-  }, async () => {
-    try { return textResult(await readProjectRegistry()); }
-    catch (error) { return toolError(error); }
-  });
-
-  server.registerTool("write_private_project_registry", {
-    title: "更新私有项目登记",
-    description: "以读取时的 blobSha 做并发校验，更新 superwork-data/registry.json。仅保存仓库引用和分组。",
-    inputSchema: z.object({ expectedBlobSha: z.string().min(1), registry: z.unknown(), message: z.string().min(1).max(200) }).strict(),
-  }, async input => {
-    try {
-      const { repository, branch, blobSha, commitSha } = await writeProjectRegistry(input);
-      return textResult({ ok: true, repository, branch, blobSha, commitSha });
-    }
-    catch (error) { return toolError(error); }
-  });
 
   server.registerTool(
     "read_project_map",

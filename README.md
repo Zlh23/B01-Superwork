@@ -36,6 +36,12 @@ codex mcp list
 
 The Agent connects to the Frontend on port `9664`; the Frontend proxies `/api/mcp` to the Backend on port `9666`. Start a new Codex session and ask it to inspect the B01 project with `read_project_map`. Use `query_tasks` to find or read tasks, `read_roadmap` for milestone and task status, `read_versions` for release plans, and `query_test_results` for current status, run history, or run evidence. Project documents and writes use the relevant MCP tools.
 
+## GitHub project discovery
+
+Sign in to GitHub CLI on each Backend host or supply `SUPERWORK_GITHUB_TOKEN` with read access to your repositories. Every five minutes B01 checks the signed-in account’s owned repositories for `.Superwork/project.json` on their default branches. The workbench and `list_projects` group GitHub repositories by uppercase initial A–Z and place other names at the root. A local checkout with a matching GitHub origin takes precedence, even under a different directory name. Local projects without GitHub keep their workspace grouping.
+
+Opening a remote project caches its Superwork documents at the selected commit without cloning source. Clone it locally to edit. On discovery failure the Backend keeps its last successful list in memory and retries after 30 seconds. No separate catalog repository or GitHub write access is required.
+
 ## Build and start a release
 
 Run these commands from the repository root after checking out a published release Tag:

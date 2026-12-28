@@ -1,6 +1,5 @@
 import type { SuperworkProjectData } from "../../../../Backend/src/ProjectData/localWorkspaceContract";
 import type { CurrentVersionDocumentReference, RoadmapDocument } from "../../../../Backend/src/ProjectData/roadmapContract";
-import type { TestCaseResult } from "../../../../Backend/src/ProjectValidation/testRunContract";
 import type { ArchivePreview } from "../../../../Backend/src/ProjectData/archivePreview";
 import { MarkdownView } from "../../ProjectExplorer/components/MarkdownView";
 import { relatedDocumentLabel } from "./LaunchPlanTaskView";
@@ -8,48 +7,25 @@ import styles from "./ProjectGuideResources.module.css";
 
 export const GUIDE_RESOURCES = {
   startup: "启动与连接",
-  registered: "登记测试",
-  native: "原生子用例",
   archive: "归档预览",
   modules: "模块清单",
   version: "版本与文档",
 } as const;
 
 type Section = keyof typeof GUIDE_RESOURCES;
-type TestLists = { registered: TestCaseResult[]; native: TestCaseResult[] } | null;
 type Archive = { data?: ArchivePreview; error?: string };
 type Props = {
   section: Section;
   payload: SuperworkProjectData;
   document: RoadmapDocument | null;
-  tests: TestLists;
   archive: Archive;
   onOpenDocument: (ref: CurrentVersionDocumentReference) => void;
   onRefreshArchive: () => void;
 };
 
-const stateLabel: Record<TestCaseResult["state"], string> = { passed: "通过", failed: "失败", review: "待复核", untested: "未测" };
-const stateClass: Record<TestCaseResult["state"], string> = { passed: "guide-success", failed: "guide-warn", review: "guide-warn", untested: "guide-muted" };
-
-function testFile(test: TestCaseResult): string {
-  return test.file ?? test.testId.split("#", 1)[0];
-}
-
 function ResourceLink({ reference, payload, onOpenDocument }: { reference: CurrentVersionDocumentReference; payload: SuperworkProjectData; onOpenDocument: Props["onOpenDocument"] }) {
   const domains = payload.environments.flatMap(environment => environment.domains);
   return <button type="button" className="guide-link" onClick={() => onOpenDocument(reference)}>{relatedDocumentLabel(reference, payload.environments, domains)}</button>;
-}
-
-function TestEvidence({ test }: { test: TestCaseResult }) {
-  return <details className={styles.testDetail}>
-    <summary><span className={stateClass[test.state]}>{stateLabel[test.state]}</span> <strong>{test.title}</strong><span className="guide-muted"> · {test.testId}</span></summary>
-    <dl className={styles.evidence}>
-      <dt>最新 Run ID</dt><dd>{test.latestRunId ?? "尚无运行记录"}</dd>
-      <dt>预期输出</dt><dd>{test.expectedOutput}</dd>
-      <dt>实际输出</dt><dd>{test.actualOutput}</dd>
-      {test.freshness ? <><dt>证据新鲜度</dt><dd>{test.freshness === "stale" ? "过期" : test.freshness === "current" ? "有效" : test.freshness === "never" ? "从未运行" : "未运行"}</dd></> : null}
-    </dl>
-  </details>;
 }
 
 function archiveStatus(status: string): string {
@@ -60,31 +36,11 @@ function archiveStatus(status: string): string {
   return x === " " ? label(y) : y === " " ? label(x) : `${label(x)} · ${label(y)}`;
 }
 
-export function ProjectGuideResources({ section, payload, document, tests, archive, onOpenDocument, onRefreshArchive }: Props) {
+export function ProjectGuideResources({ section, payload, document, archive, onOpenDocument, onRefreshArchive }: Props) {
   if (section === "startup") return <div className={styles.content}>
     <h3>{GUIDE_RESOURCES.startup}</h3>
     <MarkdownView markdown={payload.project.startupInstructionsMarkdown} className={styles.markdown} />
   </div>;
-
-  if (section === "registered") return <div className={styles.content}>
-    <h3>{GUIDE_RESOURCES.registered}</h3>
-    {!tests ? <p className="guide-muted">暂未取得测试状态</p> : tests.registered.length ? <div className={styles.testList}>{tests.registered.map(test => <TestEvidence key={test.testId} test={test} />)}</div> : <p className="guide-muted">此项目没有登记测试。</p>}
-  </div>;
-
-  if (section === "native") {
-    const groups = new Map<string, TestCaseResult[]>();
-    for (const test of tests?.native ?? []) {
-      const file = testFile(test);
-      groups.set(file, [...(groups.get(file) ?? []), test]);
-    }
-    return <div className={styles.content}>
-      <h3>{GUIDE_RESOURCES.native}</h3>
-      {!tests ? <p className="guide-muted">暂未取得测试状态</p> : groups.size ? [...groups.entries()].map(([file, cases]) => <details className={styles.fileGroup} key={file}>
-        <summary>{file} <span className="guide-muted">· {cases.length} 项 · 有效 {cases.filter(test => test.freshness === "current").length} · 过期 {cases.filter(test => test.freshness === "stale").length}</span></summary>
-        <div className={styles.testList}>{cases.map(test => <TestEvidence key={test.testId} test={test} />)}</div>
-      </details>) : <p className="guide-muted">没有原生测试子用例。</p>}
-    </div>;
-  }
 
   if (section === "archive") {
     const groups = new Map<string, Array<{ status: string; path: string; previousPath?: string }>>();

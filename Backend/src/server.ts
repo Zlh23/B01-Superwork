@@ -1,4 +1,5 @@
 import { createServer, type IncomingMessage } from "node:http";
+import { discoverGitHubProjects } from "./ProjectData/githubProjects";
 import { startDiagnostics, stopDiagnostics } from "./ProjectValidation/devConsole";
 import { RPCHandler } from "@orpc/server/fetch";
 import { router } from "./orpcRouter";
@@ -86,6 +87,9 @@ server.listen(port, host, () => {
   process.stdout.write(`[backend] listening on http://${host}:${port}\n`);
   startFreePortLayoutService();
   startDiagnostics();
+  void discoverGitHubProjects();
+  const timer = setInterval(() => void discoverGitHubProjects(), 30_000).unref();
+  server.once("close", () => clearInterval(timer));
 });
 server.on("error", error => {
   process.stderr.write(`[backend] ${error.message}\n`);

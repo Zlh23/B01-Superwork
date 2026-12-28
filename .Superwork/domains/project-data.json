@@ -463,6 +463,10 @@
         {
           "title": "选择后的加载",
           "contentMarkdown": "用户选中项目后，ProjectData 一次读取项目说明、图关系和全部 Environment/Domain 文档，并管理项目选择、加载/错误状态与快照刷新。WorkspaceLayout 消费这些状态并组合阅读器。源码正文仍由源码读取 Feature 在选中文件后获取。"
+        },
+        {
+          "title": "GitHub 自动发现",
+          "contentMarkdown": "通过 GitHub GraphQL 分页读取当前账号拥有的仓库，默认分支具有可解析的 .Superwork/project.json 和非空 name 即列出。按 GitHub owner/repo 忽略大小写匹配本地 origin，同仓库优先本地。仓库名首字母 A–Z 转大写分组，其余位于根目录。无 GitHub 来源的本地项目沿用工作区分组。 目录刷新由 Backend 启动并定期执行，GitHub 故障保留最近成功结果。远端按默认分支提交缓存 .Superwork 文件，不克隆源码。"
         }
       ]
     },
@@ -667,7 +671,7 @@
           "name": "list_projects",
           "input": "offset?, limit?",
           "output": "projects, nextOffset",
-          "description": "列出已初始化、可读取的项目目录 ID 与显示名称。",
+          "description": "通过 GitHub GraphQL 分页读取当前账号拥有的仓库，默认分支具有可解析的 .Superwork/project.json 和非空 name 即列出。按 GitHub owner/repo 忽略大小写匹配本地 origin，同仓库优先本地。仓库名首字母 A–Z 转大写分组，其余位于根目录。无 GitHub 来源的本地项目沿用工作区分组。 使用返回的 id 打开项目，source 标明 local 或 remote。",
           "inputExample": "{}",
           "outputExample": "{projects:[{id:\"B01-Superwork\",name:\"B01 Superwork\"}],nextOffset:null}"
         },
@@ -750,22 +754,6 @@
           "description": "运行任务登记的测试范围；仅本次运行全部通过时才将任务设为 completed，并保存 Run ID。失败、待复核、未测试、无范围或执行异常都会阻止完成。",
           "inputExample": "{ projectKey: \"B01-Superwork\", taskId: \"unify-test-execution\" }",
           "outputExample": "{ taskId: \"unify-test-execution\", status: \"completed\", runId: \"...\", summary: { total: 3, passed: 3, failed: 0, review: 0, untested: 0 } }"
-        },
-        {
-          "name": "read_private_project_registry",
-          "input": "{}",
-          "output": "{ repository, branch, registry, blobSha, commitSha }",
-          "description": "读取私有 superwork-data/registry.json，返回项目仓库引用和 main 版本标识，不返回凭据或项目源码。",
-          "inputExample": "{}",
-          "outputExample": "{ repository: \"Zlh23/superwork-data\", branch: \"main\", registry: { schemaVersion: 1, projects: [] }, blobSha: \"…\", commitSha: \"…\" }"
-        },
-        {
-          "name": "write_private_project_registry",
-          "input": "{ expectedBlobSha, registry, message }",
-          "output": "{ ok, repository, branch, blobSha, commitSha }",
-          "description": "以 expectedBlobSha 检查并发版本后更新私有 registry.json。只允许登记项目 ID、名称、最多两层分组、GitHub 仓库、分支和 .Superwork 路径；不会保存认证信息。",
-          "inputExample": "{ expectedBlobSha: \"…\", registry: { schemaVersion: 1, projects: [] }, message: \"Update project registry\" }",
-          "outputExample": "{ ok: true, repository: \"Zlh23/superwork-data\", branch: \"main\", blobSha: \"…\", commitSha: \"…\" }"
         },
         {
           "name": "query_tasks",
@@ -854,7 +842,7 @@
       "id": "frontend-backend-http-api",
       "title": "前后端 API",
       "subtitle": "oRPC · /api/rpc · MCP · SSE",
-      "descriptionMarkdown": "## 描述\nFrontend 查询统一通过 Backend oRPC router 和 `@orpc/client`，覆盖项目快照、源码、文档比较、Roadmap/版本、图布局缓存及测试状态/历史/报告详情。MCP 操作经 `/api/mcp` 执行，Backend 显式注册 23 个工具，新增 oRPC 路由不会进入 MCP。项目加载、源码、归档预览、文档比较、布局缓存及测试上报使用 oRPC，Agent 直接从工作区读取源码。项目与目录状态通知通过 oRPC `events.subscribe` 以 SSE 推送；订阅快照用于初始化，变更事件触发对应区域回读。Frontend 仅负责人工查看和核验，不自行执行项目业务操作。",
+      "descriptionMarkdown": "## 描述\nFrontend 查询统一通过 Backend oRPC router 和 `@orpc/client`，覆盖项目快照、源码、文档比较、Roadmap/版本、图布局缓存及测试状态/历史/报告详情。MCP 操作经 `/api/mcp` 执行，Backend 显式注册 21 个工具，新增 oRPC 路由不会进入 MCP。项目加载、源码、归档预览、文档比较、布局缓存及测试上报使用 oRPC，Agent 直接从工作区读取源码。项目与目录状态通知通过 oRPC `events.subscribe` 以 SSE 推送；订阅快照用于初始化，变更事件触发对应区域回读。Frontend 仅负责人工查看和核验，不自行执行项目业务操作。",
       "parsedContract": {
         "input": "",
         "output": "",
@@ -873,7 +861,7 @@
           "name": "listProjects",
           "input": "projects.list({})",
           "output": "{ projects: Array<{ id: string, name: string, folders: string[] }>, root: string }",
-          "description": "只返回根项目和一级文件夹中的项目。folders 最多包含一个文件夹名，根项目为 []。调用方以 id 加载项目，不从显示名称构造键。",
+          "description": "通过 GitHub GraphQL 分页读取当前账号拥有的仓库，默认分支具有可解析的 .Superwork/project.json 和非空 name 即列出。按 GitHub owner/repo 忽略大小写匹配本地 origin，同仓库优先本地。仓库名首字母 A–Z 转大写分组，其余位于根目录。无 GitHub 来源的本地项目沿用工作区分组。 使用返回的 id 打开项目，source 标明 local 或 remote。",
           "inputExample": "projects.list({})",
           "outputExample": "{\"projects\":[{\"id\":\"B01-Superwork\",\"name\":\"B01 Superwork\",\"folders\":[\"B\"]}],\"root\":\"/home/zlh/projects\"}"
         },

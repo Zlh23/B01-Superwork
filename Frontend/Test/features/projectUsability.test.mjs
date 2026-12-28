@@ -71,11 +71,12 @@ superworkTest(
       "apply_project_patch", "complete_project_milestone", "complete_project_task", "discover_test_suites",
       "initialize_project_documents", "list_projects", "publish_project_release", "query_decision_sources",
       "query_diagnostics", "query_tasks", "query_test_results", "read_document_relations", "read_entity",
-      "read_private_project_registry", "read_project_map", "read_project_tests", "read_roadmap", "read_versions",
-      "resolve_test_review", "run_project_tests", "search_project", "update_roadmap", "write_private_project_registry",
+      "read_project_map", "read_project_tests", "read_roadmap", "read_versions",
+      "resolve_test_review", "run_project_tests", "search_project", "update_roadmap",
     ];
     assert.deepEqual(toolList.tools.map(tool => tool.name).sort(), expected);
     const removed = [
+      "read_private_project_registry", "write_private_project_registry",
       "find_project_work", "list_project_tasks", "read_project_task", "read_task_context",
       "read_project_milestone", "read_project_roadmap", "list_project_launch_versions", "read_project_launch_plan",
       "apply_project_roadmap_changes", "apply_project_roadmap_patch", "list_project_test_runs",

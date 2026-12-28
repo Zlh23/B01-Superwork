@@ -553,7 +553,7 @@
           "domainId": "workspace-layout",
           "id": "roadmap-window"
         },
-        "verification": "通过本机 工作台 HTTP 服务检查工作台首页的状态码、HTML 类型和工作台内容；使用 Streamable HTTP MCP 完成 initialize、tools/list 与 read_project_map，核验服务身份、索引读取结果及项目结构错误。自动化证据：Frontend/Test/features/projectUsability.test.mjs。 断言代理端点精确公开 23 项，25 个移除名称均返回工具不存在。",
+        "verification": "通过本机 工作台 HTTP 服务检查工作台首页的状态码、HTML 类型和工作台内容；使用 Streamable HTTP MCP 完成 initialize、tools/list 与 read_project_map，核验服务身份、索引读取结果及项目结构错误。自动化证据：Frontend/Test/features/projectUsability.test.mjs。 断言代理端点精确公开 21 项，27 个移除名称均返回工具不存在。",
         "expectedOutput": "工作台首页返回 HTTP 200 和非空工作台 HTML；MCP 初始化成功并公开 read_project_map；读取结果属于 B01-Superwork，至少包含一个 Environment，且项目结构 errors 为空。",
         "files": [
           "Test/features/projectUsability.test.mjs"

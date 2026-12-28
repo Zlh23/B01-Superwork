@@ -1,5 +1,5 @@
 import path from "node:path";
-import { lstat, mkdir, readFile, rename, rm, writeFile } from "node:fs/promises";
+import { lstat, mkdir, rename, rm, writeFile } from "node:fs/promises";
 import { randomUUID } from "node:crypto";
 import {
   cleanupStagedDocumentWrite,
@@ -28,7 +28,7 @@ import {
   resolveProjectDirectory,
   resolveProjectDirectoryForRead,
 } from "./localWorkspaceData";
-import { readPrivateProjectRegistry, writePrivateProjectRegistry } from "./privateProjectRegistry";
+import { discoverGitHubProjects, localGitHubOrigin, projectFolders } from "./githubProjects";
 import type { SuperworkEnvironment, SuperworkProjectData } from "./localWorkspaceContract";
 import { emptyRoadmapDocument } from "./roadmapContract";
 
@@ -967,34 +967,22 @@ async function applyUpdatesLocked(updates: DocumentUpdate[]): Promise<DocumentUp
 export async function listProjectsForMcp(root?: string) {
   const local = await listLocalProjects(root);
   if (root) return local;
-  try {
-    const snapshot = await readPrivateProjectRegistry();
-    const localIds = new Set(local.map(project => project.id));
-    const localRepositories = new Set<string>();
-    for (const project of local) {
-      try {
-        const directory = await resolveProjectDirectory(project.id);
-        const gitConfig = await lstat(path.join(directory, ".git")).then(async entry =>
-          entry.isDirectory() ? await readFile(path.join(directory, ".git", "config"), "utf8") : "");
-        const origin = gitConfig.match(/\[remote "origin"\][\s\S]*?\burl\s*=\s*([^\r\n]+)/u)?.[1]?.trim();
-        const match = origin?.match(/(?:github\.com[:/])([^/\s]+)\/([^/\s]+?)(?:\.git)?$/iu);
-        if (match) localRepositories.add(match[1].toLowerCase() + "/" + match[2].toLowerCase());
-      } catch { /* A local folder without a readable Git origin still remains selectable. */ }
-    }
-    const remote = snapshot.registry.projects
-      .filter(project => !localIds.has(project.id)
-        && !localRepositories.has(project.repository.owner.toLowerCase() + "/" + project.repository.name.toLowerCase()))
-      .map(project => ({ id: project.id, name: project.name, folders: project.folders, source: "remote" as const }));
-    return [...local.map(project => ({ ...project, source: "local" as const })), ...remote]
-      .sort((a, b) => a.name.localeCompare(b.name, "zh-CN") || a.id.localeCompare(b.id));
-  } catch {
-    return local.map(project => ({ ...project, source: "local" as const }));
-  }
-}
-
-export async function readProjectRegistry() { return readPrivateProjectRegistry(true); }
-export async function writeProjectRegistry(input: { expectedBlobSha: string; registry: unknown; message: string }) {
-  return writePrivateProjectRegistry(input);
+  const localIds = new Set(local.map(project => project.id));
+  const repositories = new Set<string>();
+  const [remote, projects] = await Promise.all([
+    discoverGitHubProjects(),
+    Promise.all(local.map(async project => {
+      const origin = await resolveProjectDirectory(project.id).then(localGitHubOrigin, () => undefined);
+      if (origin) repositories.add((origin.owner + "/" + origin.name).toLowerCase());
+      return { ...project, folders: origin ? projectFolders(origin.name) : project.folders, source: "local" as const };
+    })),
+  ]);
+  const available = remote.flatMap(({ id, name, repository }) => {
+    const slug = repository.owner + "/" + repository.name;
+    if (repositories.has(slug.toLowerCase())) return [];
+    return [{ id: localIds.has(id) ? slug : id, name, folders: projectFolders(repository.name), source: "remote" as const }];
+  });
+  return [...projects, ...available].sort((a, b) => a.name.localeCompare(b.name, "zh-CN") || a.id.localeCompare(b.id));
 }
 
 /**

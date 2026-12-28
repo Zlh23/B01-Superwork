@@ -5,20 +5,59 @@ import path from "node:path";
 import test from "node:test";
 import { loadSuperworkProject, readProjectSource } from "../../../Backend/src/ProjectData/localWorkspaceData.ts";
 import { createTestSnakeProject } from "../support/test-snake-project.mjs";
-import { parsePrivateProjectRegistry } from "../../../Backend/src/ProjectData/privateProjectRegistry.ts";
+import { execFileSync } from "node:child_process";
+import { discoverGitHubProjects, watchGitHubProjects } from "../../../Backend/src/ProjectData/githubProjects.ts";
+import { listProjectsForMcp } from "../../../Backend/src/ProjectData/documentWriteService.ts";
 
-test("私有登记仅接受安全仓库引用和最多两层分组", () => {
-  const registry = parsePrivateProjectRegistry({ schemaVersion: 1, projects: [{
-    id: "group/Test-Snake", name: "Test Snake", folders: ["group"],
-    repository: { owner: "Zlh23", name: "test-snake" }, branch: "main", superworkPath: ".Superwork",
-  }] });
-  assert.equal(registry.projects[0].repository.name, "test-snake");
-  assert.throws(() => parsePrivateProjectRegistry({ schemaVersion: 1, projects: [{
-    id: "x", name: "x", folders: ["a", "b", "c"], repository: { owner: "z", name: "x" }, branch: "main", superworkPath: ".Superwork",
-  }] }), /最多两层/u);
-  assert.throws(() => parsePrivateProjectRegistry({ schemaVersion: 1, projects: [{
-    id: "x", name: "x", folders: [], repository: { owner: "z", name: "x" }, branch: "../main", superworkPath: ".Superwork",
-  }] }), /branch 无效/u);
+test("GitHub discovery pages owned manifests, groups by repository and prefers local origins", async t => {
+  const root = await mkdtemp(path.join(os.tmpdir(), "github-catalog-"));
+  const local = path.join(root, "renamed");
+  await createTestSnakeProject(local);
+  execFileSync("git", ["init", "-q", local]);
+  execFileSync("git", ["-C", local, "remote", "add", "origin", "git@github.com:OWNER/Alpha.git"]);
+  const oldRoot = process.env.SUPERWORK_PROJECTS_ROOT;
+  process.env.SUPERWORK_PROJECTS_ROOT = root;
+  t.mock.method(globalThis, "fetch", async (url, init) => {
+    assert.equal(url, "https://api.github.com/graphql");
+    const { query, variables } = JSON.parse(init.body);
+    assert.match(query, /ownerAffiliations: \[OWNER\]/u);
+    assert.ok(query.includes("HEAD:.Superwork/project.json"));
+    if (offline) throw new Error("offline");
+    requests++;
+    const first = variables.cursor === null;
+    const repo = (name, text = JSON.stringify({ name })) => ({
+      name, owner: { login: "owner" }, defaultBranchRef: { target: { oid: "a".repeat(40) } }, object: { text },
+    });
+    const nodes = first ? [repo("alpha"), repo("ignored", null), repo("bad", "{")] :
+      [repo("beta"), repo("012"), ...(added ? [repo("Gamma")] : [])];
+    return Response.json({ data: { viewer: { repositories: { nodes, pageInfo: {
+      hasNextPage: first, endCursor: first ? "next" : null,
+    } } } } });
+  });
+  const token = process.env.SUPERWORK_GITHUB_TOKEN;
+  process.env.SUPERWORK_GITHUB_TOKEN = "fixture";
+  let requests = 0, notifications = 0, offline = false, added = false;
+  const stop = watchGitHubProjects(() => notifications++);
+  t.after(async () => {
+    stop();
+    if (token === undefined) delete process.env.SUPERWORK_GITHUB_TOKEN;
+    else process.env.SUPERWORK_GITHUB_TOKEN = token;
+    if (oldRoot === undefined) delete process.env.SUPERWORK_PROJECTS_ROOT;
+    else process.env.SUPERWORK_PROJECTS_ROOT = oldRoot;
+    await rm(root, { recursive: true, force: true });
+  });
+  await Promise.all([discoverGitHubProjects(true), discoverGitHubProjects(true)]);
+  const projects = await listProjectsForMcp();
+  assert.equal(requests, 2);
+  assert.deepEqual(projects.map(p => [p.id, p.folders, p.source]).sort(), [
+    ["012", [], "remote"], ["beta", ["B"], "remote"], ["renamed", ["A"], "local"],
+  ]);
+  added = true;
+  await discoverGitHubProjects(true);
+  assert.equal(notifications, 2);
+  offline = true;
+  assert.equal((await discoverGitHubProjects(true)).length, 4);
+  assert.equal(notifications, 2);
 });
 
 async function copyTestProject() {

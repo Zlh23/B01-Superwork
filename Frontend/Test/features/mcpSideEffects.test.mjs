@@ -6,7 +6,6 @@ import path from "node:path";
 import test from "node:test";
 import { promisify } from "node:util";
 import { registerProjectRoadmapMcpTools } from "../../../Backend/src/ProjectData/roadmapMcp.ts";
-import { registerSuperworkMcpTools } from "../../../Backend/src/ProjectData/superworkMcp.ts";
 
 const execFileAsync = promisify(execFile);
 const repositoryRoot = path.resolve("..");
@@ -114,49 +113,6 @@ test("release publishing rejects an unknown project before a release side effect
   const handlers = registeredHandlers(registerProjectRoadmapMcpTools);
   const result = await handlers.get("publish_project_release")({ projectKey: `missing-${Date.now()}` });
   assert.equal(result.isError, true);
-});
-
-test("private registry write rejects an invalid registry payload", async () => {
-  const handlers = registeredHandlers(registerSuperworkMcpTools);
-  const result = await handlers.get("write_private_project_registry")({
-    expectedBlobSha: "a".repeat(40), registry: { projects: "not-an-array" }, message: "test invalid registry",
-  });
-  assert.equal(result.isError, true);
-});
-
-test("private registry write persists a valid registry through mocked GitHub contents API", async t => {
-  const oldFetch = globalThis.fetch;
-  const oldToken = process.env.SUPERWORK_GITHUB_TOKEN;
-  const oldRepo = process.env.SUPERWORK_DATA_REPOSITORY;
-  const calls = [];
-  process.env.SUPERWORK_GITHUB_TOKEN = "fixture-token";
-  process.env.SUPERWORK_DATA_REPOSITORY = "fixture/registry";
-  globalThis.fetch = async (url, init = {}) => {
-    calls.push({ url: String(url), method: init.method || "GET", body: init.body });
-    if (String(url).includes("contents/registry.json?ref=main")) {
-      return Response.json({ sha: "old-blob", encoding: "base64", content: Buffer.from('{"schemaVersion":1,"projects":[]}').toString("base64") });
-    }
-    if (String(url).endsWith("/commits/main")) return Response.json({ sha: "old-commit" });
-    if (String(url).endsWith("/contents/registry.json")) return Response.json({ content: { sha: "new-blob" }, commit: { sha: "new-commit" } });
-    throw new Error(`unexpected mock URL ${url}`);
-  };
-  t.after(() => {
-    globalThis.fetch = oldFetch;
-    if (oldToken === undefined) delete process.env.SUPERWORK_GITHUB_TOKEN; else process.env.SUPERWORK_GITHUB_TOKEN = oldToken;
-    if (oldRepo === undefined) delete process.env.SUPERWORK_DATA_REPOSITORY; else process.env.SUPERWORK_DATA_REPOSITORY = oldRepo;
-  });
-  const handlers = registeredHandlers(registerSuperworkMcpTools);
-  const registry = { schemaVersion: 1, projects: [{ id: "fixture-app", name: "Fixture App", folders: ["Tests"], repository: { owner: "fixture", name: "app" }, branch: "main", superworkPath: ".Superwork" }] };
-  const result = await handlers.get("write_private_project_registry")({ expectedBlobSha: "old-blob", registry, message: "test registry write" });
-  assert.equal(result.isError, false);
-  const payload = JSON.parse(result.content[0].text);
-  assert.equal("registry" in payload, false);
-  assert.equal(payload.blobSha, "new-blob");
-  assert.equal(payload.commitSha, "new-commit");
-  assert.equal(calls.filter(call => call.method === "PUT").length, 1);
-  const put = calls.find(call => call.method === "PUT");
-  assert.equal(JSON.parse(put.body).branch, "main");
-  assert.deepEqual(JSON.parse(Buffer.from(JSON.parse(put.body).content, "base64").toString("utf8")), registry);
 });
 
 async function runReleaseTag(fetchBody, status = 200) {
