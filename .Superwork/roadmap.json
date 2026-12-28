@@ -48,7 +48,7 @@
         "id": "use-a02-delivery",
         "title": "接入 A02 批量写入",
         "details": "文档暂存、提交和失败恢复由 A02 负责，验证混合增删改回滚及错误报告",
-        "status": "current"
+        "status": "completed"
       },
       {
         "id": "b01-superwork",
@@ -818,7 +818,8 @@
           ],
           "acceptanceEvidence": [
             "后端接入 @a02/filekit 1.0.0；文档写入与图适配定向 14/14，独立目录安装与构建通过。",
-            "任务测试全部通过。Run ID 4d796491-5258-4b12-b55f-16b46adaa5ce"
+            "任务测试全部通过。Run ID 4d796491-5258-4b12-b55f-16b46adaa5ce",
+            "里程碑本机验收通过。Run ID 38bff807-7150-4cf6-aca2-aa9c28129d36"
           ]
         },
         {
