@@ -45,7 +45,9 @@ async function createSideEffectFixture(t, suffix, { tag } = {}) {
   await writeFile(roadmapPath, JSON.stringify(roadmap, null, 2) + "\n");
   const domain = project.projectGraph.domains[0];
   assert.ok(domain, "fixture source needs a Domain");
-  tasks[0].testTargets = [{ kind: "domain", id: domain.id }];
+  const milestoneTask = tasks.find(task => task.milestoneIds.includes(milestone.id));
+  assert.ok(milestoneTask, "fixture milestone needs a related task");
+  milestoneTask.testTargets = [{ kind: "domain", id: domain.id }];
   await writeFile(roadmapPath, JSON.stringify(roadmap, null, 2) + "\n");
   const testCatalog = { schemaVersion: 1, id: "test", testCatalog: { features: [{
     id: "isolated-acceptance", title: "Isolated acceptance", targets: [{ kind: "domain", id: domain.id }],

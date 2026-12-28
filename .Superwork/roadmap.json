@@ -24,7 +24,7 @@
         "id": "extend-test-run-limit",
         "title": "延长项目测试运行时限",
         "details": "把登记测试的全局运行时限从 100 秒提高到 300 秒，并保证 MCP 调用能等到这次运行结束。",
-        "status": "current"
+        "status": "completed"
       },
       {
         "id": "project-overview-overlay",
@@ -553,7 +553,8 @@
           ],
           "acceptanceEvidence": [
             "任务测试全部通过。Run ID 2dc68b2d-719c-48d3-8738-28a39298dcf8",
-            "默认全局测试时限改为 300 秒，单条测试仍为 75 秒；MCP 路由 maxDuration 改为 300，Backend HTTP 请求超时改为 330 秒。Backend typecheck 通过；executor 超时用例通过。Backend 已按 systemd 服务重启。unfinished Run ID 8bebd550-fb6a-4200-8088-ffe9e283f14a 通过 8/8；complete_project_task Run ID 2dc68b2d-719c-48d3-8738-28a39298dcf8 通过 2/2。"
+            "默认全局测试时限改为 300 秒，单条测试仍为 75 秒；MCP 路由 maxDuration 改为 300，Backend HTTP 请求超时改为 330 秒。Backend typecheck 通过；executor 超时用例通过。Backend 已按 systemd 服务重启。unfinished Run ID 8bebd550-fb6a-4200-8088-ffe9e283f14a 通过 8/8；complete_project_task Run ID 2dc68b2d-719c-48d3-8738-28a39298dcf8 通过 2/2。",
+            "里程碑本机验收通过。Run ID e3101e82-85e8-450e-9c87-02ed51bc4f10"
           ]
         },
         {
@@ -1185,6 +1186,35 @@
           "acceptanceEvidence": [
             "任务测试全部通过。Run ID 45bb364d-0d04-4d05-ad2f-2c0efa974368",
             "里程碑本机验收通过。Run ID d62ea1b8-684f-4b67-aa9e-4e06e35505a3"
+          ]
+        },
+        {
+          "id": "fix-milestone-acceptance-fixture",
+          "title": "修复隔离里程碑验收测试夹具",
+          "details": "修复里程碑完成隔离测试中，测试目标被赋给不属于所选里程碑的任务而导致无测试项的缺陷。",
+          "milestoneIds": [
+            "extend-test-run-limit"
+          ],
+          "acceptanceCriteria": [
+            "里程碑完成隔离测试将测试目标赋给所选里程碑关联的任务。",
+            "里程碑归档隔离回归通过，且全项目未完成登记测试通过。"
+          ],
+          "status": "completed",
+          "relatedDocuments": [
+            {
+              "kind": "domain",
+              "id": "project-validation"
+            }
+          ],
+          "testTargets": [
+            {
+              "kind": "domain",
+              "id": "project-validation"
+            }
+          ],
+          "acceptanceEvidence": [
+            "任务测试全部通过。Run ID 66cb36e8-8990-4186-b1b1-39994967b16e",
+            "里程碑本机验收通过。Run ID e3101e82-85e8-450e-9c87-02ed51bc4f10"
           ]
         }
       ]
