@@ -18,7 +18,7 @@
         "id": "adopt-021-ui-controls",
         "title": "B01 接入 A03 工作台组件",
         "details": "B01 从 A03 引入布局树、标签、菜单、卡片、详情、展开和按钮控件，保留业务内容及专用扩展。关系图画布与布局算法由 A04 提供。在真实工作区验证交互。",
-        "status": "current"
+        "status": "completed"
       },
       {
         "id": "extend-test-run-limit",
@@ -440,7 +440,8 @@
             }
           ],
           "acceptanceEvidence": [
-            "任务测试全部通过。Run ID 496d7586-168d-413d-82b3-1ffb90fd5e56"
+            "任务测试全部通过。Run ID 496d7586-168d-413d-82b3-1ffb90fd5e56",
+            "里程碑本机验收通过。Run ID d62ea1b8-684f-4b67-aa9e-4e06e35505a3"
           ]
         },
         {
@@ -470,7 +471,8 @@
             }
           ],
           "acceptanceEvidence": [
-            "任务测试全部通过。Run ID 1ec25857-25fa-4bd0-b5b6-d5d939216336"
+            "任务测试全部通过。Run ID 1ec25857-25fa-4bd0-b5b6-d5d939216336",
+            "里程碑本机验收通过。Run ID d62ea1b8-684f-4b67-aa9e-4e06e35505a3"
           ]
         },
         {
@@ -509,7 +511,8 @@
             }
           ],
           "acceptanceEvidence": [
-            "任务测试全部通过。Run ID 429c6eb3-f4be-4746-91ca-a4801eaa5096"
+            "任务测试全部通过。Run ID 429c6eb3-f4be-4746-91ca-a4801eaa5096",
+            "里程碑本机验收通过。Run ID d62ea1b8-684f-4b67-aa9e-4e06e35505a3"
           ]
         },
         {
@@ -838,7 +841,8 @@
             "工作台使用 @a03/workspace-ui 1.0.0，021 子模块 e692e02 仅提供图画布和算法。独立构建通过。",
             "任务测试全部通过。Run ID 23272bbd-78a3-4178-9c16-e53f0c83ea4d",
             "外部接口拆分到 A02、A03 和 021。检查八个接口与调用域。布局复测按 snapshotAvailable 检查计算期间已持久化的中间快照，仍逐项验证 key 和几何约束。浏览器打开 019 项目显示图画布、工作台与 19 项菜单。",
-            "任务测试全部通过。Run ID 670fbc70-6646-4655-90a7-a87c40a4bc05"
+            "任务测试全部通过。Run ID 670fbc70-6646-4655-90a7-a87c40a4bc05",
+            "里程碑本机验收通过。Run ID d62ea1b8-684f-4b67-aa9e-4e06e35505a3"
           ]
         },
         {
@@ -1179,7 +1183,8 @@
             }
           ],
           "acceptanceEvidence": [
-            "任务测试全部通过。Run ID 45bb364d-0d04-4d05-ad2f-2c0efa974368"
+            "任务测试全部通过。Run ID 45bb364d-0d04-4d05-ad2f-2c0efa974368",
+            "里程碑本机验收通过。Run ID d62ea1b8-684f-4b67-aa9e-4e06e35505a3"
           ]
         }
       ]
