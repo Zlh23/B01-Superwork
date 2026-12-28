@@ -12,7 +12,7 @@
         "id": "use-orpc",
         "title": "使用 oRPC",
         "details": "B01 的前端查询通过 oRPC，操作通过 MCP，状态变化通过 SSE 通知。同步维护 MCP 工具契约与调用方。",
-        "status": "current"
+        "status": "completed"
       },
       {
         "id": "adopt-021-ui-controls",
@@ -142,7 +142,8 @@
           ],
           "acceptanceEvidence": [
             "Backend and Frontend TypeScript checks pass; real MCP and oRPC Roadmap reads agree and invalid MCP input is rejected.",
-            "Final full project run passed 29/29. Run ID c8dfa4f9-7a98-4bbd-91a6-2c05162f8ba7."
+            "Final full project run passed 29/29. Run ID c8dfa4f9-7a98-4bbd-91a6-2c05162f8ba7.",
+            "里程碑本机验收通过。Run ID 87aa167d-7db3-4db1-a558-8676fa81c744"
           ]
         },
         {
@@ -180,7 +181,8 @@
           ],
           "acceptanceEvidence": [
             "Strict oRPC inputs and MCP registrar schemas validated; negative input, conflict and failure cases are covered by project tests.",
-            "Final full project run passed 29/29. Run ID c8dfa4f9-7a98-4bbd-91a6-2c05162f8ba7."
+            "Final full project run passed 29/29. Run ID c8dfa4f9-7a98-4bbd-91a6-2c05162f8ba7.",
+            "里程碑本机验收通过。Run ID 87aa167d-7db3-4db1-a558-8676fa81c744"
           ]
         },
         {
@@ -219,7 +221,8 @@
           ],
           "acceptanceEvidence": [
             "MCP exposes the selected request/response router procedures with structured results; SSE subscriptions are excluded from MCP tools.",
-            "Final full project run passed 29/29. Run ID c8dfa4f9-7a98-4bbd-91a6-2c05162f8ba7."
+            "Final full project run passed 29/29. Run ID c8dfa4f9-7a98-4bbd-91a6-2c05162f8ba7.",
+            "里程碑本机验收通过。Run ID 87aa167d-7db3-4db1-a558-8676fa81c744"
           ]
         },
         {
@@ -257,7 +260,8 @@
           ],
           "acceptanceEvidence": [
             "Frontend query callers and test report ingestion use oRPC; legacy query REST routes are no longer dispatched by Backend.",
-            "Final full project run passed 29/29. Run ID c8dfa4f9-7a98-4bbd-91a6-2c05162f8ba7."
+            "Final full project run passed 29/29. Run ID c8dfa4f9-7a98-4bbd-91a6-2c05162f8ba7.",
+            "里程碑本机验收通过。Run ID 87aa167d-7db3-4db1-a558-8676fa81c744"
           ]
         },
         {
@@ -287,7 +291,8 @@
           ],
           "acceptanceEvidence": [
             "Tests cover ready handling, file change delivery, workspace refresh, reconnect snapshot refresh, and cancellation after project switch.",
-            "Final full project run passed 29/29. Run ID c8dfa4f9-7a98-4bbd-91a6-2c05162f8ba7."
+            "Final full project run passed 29/29. Run ID c8dfa4f9-7a98-4bbd-91a6-2c05162f8ba7.",
+            "里程碑本机验收通过。Run ID 87aa167d-7db3-4db1-a558-8676fa81c744"
           ]
         },
         {
@@ -333,7 +338,8 @@
           ],
           "acceptanceEvidence": [
             "Backend/Frontend typechecks pass; real MCP tools/list/call and oRPC queries pass; all registered project tests pass.",
-            "Final full project run passed 29/29. Run ID c8dfa4f9-7a98-4bbd-91a6-2c05162f8ba7."
+            "Final full project run passed 29/29. Run ID c8dfa4f9-7a98-4bbd-91a6-2c05162f8ba7.",
+            "里程碑本机验收通过。Run ID 87aa167d-7db3-4db1-a558-8676fa81c744"
           ]
         },
         {
@@ -386,7 +392,8 @@
             }
           ],
           "acceptanceEvidence": [
-            "任务测试全部通过。Run ID fa9da15f-9f2b-4efa-b8a5-9d5e0b3cd383"
+            "任务测试全部通过。Run ID fa9da15f-9f2b-4efa-b8a5-9d5e0b3cd383",
+            "里程碑本机验收通过。Run ID 87aa167d-7db3-4db1-a558-8676fa81c744"
           ]
         },
         {
@@ -737,7 +744,8 @@
             "任务测试全部通过。Run ID 84246265-bfc5-475e-a17c-de87e7ed1d57",
             "2026-12-26 本机服务重启后观察到 127.0.0.1:9671 与 192.168.1.36:9671 同时监听；本机 /a01/query 返回 200，LAN query 返回 403。使用实际 A01 Sender（Bearer token 仅存在内存中）向 LAN 上报 error 和向 loopback 上报 warning，随后本机 query 均读回对应 projectId/source/level 事件。",
             "2026-12-26 运行中服务实测：未认证 LAN POST /a01/events 返回 401，随后 loopback query 返回 200 且未存入该 eventId；LAN query 返回 403。",
-            "2026-12-26 本机令牌轮换并重启后再次实测：未认证 LAN POST=401；LAN query=403；使用轮换后的令牌 LAN POST=200；loopback query=200 并读回对应 error 事件。令牌值未记录。"
+            "2026-12-26 本机令牌轮换并重启后再次实测：未认证 LAN POST=401；LAN query=403；使用轮换后的令牌 LAN POST=200；loopback query=200 并读回对应 error 事件。令牌值未记录。",
+            "里程碑本机验收通过。Run ID 87aa167d-7db3-4db1-a558-8676fa81c744"
           ]
         },
         {
@@ -1071,7 +1079,8 @@
           ],
           "acceptanceEvidence": [
             "显式 23 工具，移除 25 名称，工作台 oRPC、Skills 与项目指南已同步。定向 55 项及前后端类型检查通过。新 Codex 临时会话发现 23 项且 query_tasks 成功，安装 Skills 与源目录一致。固定快照 JSON-RPC 请求加响应字节，清单 41225→35440，接手并读取指南 25936→5841，描述查任务后打开 2209→1775，已知 ID 1218→1212，定位失败 37074→4052。模型 token 无遥测。Git 与登记写入仅隔离验证。",
-            "任务测试全部通过。Run ID 232abc78-a943-462d-b3e1-075c24b7f8f1"
+            "任务测试全部通过。Run ID 232abc78-a943-462d-b3e1-075c24b7f8f1",
+            "里程碑本机验收通过。Run ID 87aa167d-7db3-4db1-a558-8676fa81c744"
           ]
         },
         {
@@ -1103,7 +1112,8 @@
           ],
           "acceptanceEvidence": [
             "已更新入口与刷新说明，同步用户安装目录。新 Codex 会话强制刷新后 23 份 Skill 与源文件逐字节一致，query_tasks 返回 apply-mcp-skills；新 Luna 会话按已安装入口读取指南与任务。全项目 unfinished 6/6，Run ID ceba11eb-5518-4dea-b896-cc3ca54cb0f3。",
-            "任务测试全部通过。Run ID b9cdb073-40ae-451d-89f0-a00ce3956747"
+            "任务测试全部通过。Run ID b9cdb073-40ae-451d-89f0-a00ce3956747",
+            "里程碑本机验收通过。Run ID 87aa167d-7db3-4db1-a558-8676fa81c744"
           ]
         },
         {
@@ -1139,7 +1149,8 @@
           ],
           "acceptanceEvidence": [
             "o200k_base 静态文本分词：入口 1984→586，路由 1135→554，上下文 881→575。安装 23 份 Skill 与源码一致，Codex 新会话检查指南目录和按 ID 查询成功。全项目 unfinished 4/4，Run ID 8e51691b-ce41-4bce-82fa-d88e71ecb5f2。",
-            "任务测试全部通过。Run ID eabcfa62-7394-47b1-b662-abbdfabbfbd9"
+            "任务测试全部通过。Run ID eabcfa62-7394-47b1-b662-abbdfabbfbd9",
+            "里程碑本机验收通过。Run ID 87aa167d-7db3-4db1-a558-8676fa81c744"
           ]
         },
         {
