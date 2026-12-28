@@ -54,7 +54,7 @@
         "id": "b01-superwork",
         "title": "迁移 B01 Superwork",
         "details": "迁移至 B/B01-Superwork，发现两层项目，接入 A04 算法与画布，保持服务和测试可用。",
-        "status": "current"
+        "status": "completed"
       },
       {
         "id": "support-i-series-projects",
@@ -880,7 +880,8 @@
           ],
           "acceptanceEvidence": [
             "B/B01-Superwork 使用 vendor/a04 独立包，目录发现、路径限制、MCP 和图画布定向测试通过 25 项。隔离安装和生产构建通过，浏览器验证项目列表和项目图。",
-            "任务测试全部通过。Run ID d2afecef-d073-4e80-9dc3-b773153ad90d"
+            "任务测试全部通过。Run ID d2afecef-d073-4e80-9dc3-b773153ad90d",
+            "里程碑本机验收通过。Run ID b428f76b-ce57-4823-82a2-252f716c14f3"
           ]
         },
         {
@@ -912,7 +913,8 @@
           ],
           "acceptanceEvidence": [
             "工作区按两层扫描，根项目和一级文件夹内的项目进入清单，目录变更重新扫描。前端支持按文件夹展开、键盘导航与项目切换。18 项定向测试通过，覆盖跳过第三层、同名键、符号链接、目录监听和选择。Chromium 验证从 004 展开 B、选择 B01、重新打开后定位当前项及返回 004。",
-            "任务测试全部通过。Run ID 03ae78a9-4a96-4177-acb6-fa4d9fd6e84c"
+            "任务测试全部通过。Run ID 03ae78a9-4a96-4177-acb6-fa4d9fd6e84c",
+            "里程碑本机验收通过。Run ID b428f76b-ce57-4823-82a2-252f716c14f3"
           ]
         },
         {
@@ -943,7 +945,8 @@
             }
           ],
           "acceptanceEvidence": [
-            "任务测试全部通过。Run ID 7484cb3b-cf84-4da4-85ce-077c105c23e6"
+            "任务测试全部通过。Run ID 7484cb3b-cf84-4da4-85ce-077c105c23e6",
+            "里程碑本机验收通过。Run ID b428f76b-ce57-4823-82a2-252f716c14f3"
           ]
         },
         {
@@ -990,7 +993,8 @@
             }
           ],
           "acceptanceEvidence": [
-            "任务测试全部通过。Run ID 120cff52-3a97-49d9-afe3-fcd637c2b488"
+            "任务测试全部通过。Run ID 120cff52-3a97-49d9-afe3-fcd637c2b488",
+            "里程碑本机验收通过。Run ID b428f76b-ce57-4823-82a2-252f716c14f3"
           ]
         },
         {
