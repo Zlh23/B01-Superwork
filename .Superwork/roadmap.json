@@ -36,7 +36,7 @@
         "id": "preserve-project-scope",
         "title": "保持项目目标完整",
         "details": "在 Agent 实施流程中明确完整理解用户目标、区分分阶段交付与需求缩水，并通过反方审查检查被遗漏的关键问题。",
-        "status": "current"
+        "status": "completed"
       },
       {
         "id": "a01-diagnostics",
@@ -683,7 +683,8 @@
             }
           ],
           "acceptanceEvidence": [
-            "任务测试全部通过。Run ID 1f72f3cf-c332-4ec8-a789-b97184937640"
+            "任务测试全部通过。Run ID 1f72f3cf-c332-4ec8-a789-b97184937640",
+            "里程碑本机验收通过。Run ID a48626c3-0528-4bcf-a312-cc92aecabfa2"
           ]
         },
         {
