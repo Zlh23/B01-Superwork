@@ -42,7 +42,7 @@
         "id": "a01-diagnostics",
         "title": "接入 A01 日志框架",
         "details": "开发环境接收与查询",
-        "status": "current"
+        "status": "completed"
       },
       {
         "id": "use-a02-delivery",
@@ -713,7 +713,8 @@
           ],
           "acceptanceEvidence": [
             "A01 v1.0.0 Node 包已锁定。Backend tsc 通过。9 项 unfinished 测试全部通过，Run ID 3461740d-b614-4c93-9386-93cdd8885e05。重启 019 后端后 /health ready，9664/api/mcp 已列出 query_diagnostics，9671 在本机监听。内存 MCP 实测 Run ID 查询、事件详情与敏感字段遮盖通过。",
-            "任务测试全部通过。Run ID 21b8f0d3-5b17-4999-9cdd-b407a235c6fa"
+            "任务测试全部通过。Run ID 21b8f0d3-5b17-4999-9cdd-b407a235c6fa",
+            "里程碑本机验收通过。Run ID 3d9cd74d-adbc-43f0-9d2b-7ffa97439cd0"
           ]
         },
         {
@@ -793,7 +794,8 @@
           "acceptanceEvidence": [
             "通过运行中的 Superwork MCP 验证：020-linux-usbip-bridge 的旧 Roadmap 含状态 `in_progress`，提交完整根替换将两个状态纠正为 `current` 后返回成功；MCP read_project_roadmap 随即可读，任务正文、接受证据及 Plan 其余字段保留，后续任务登记也成功。",
             "增加 root replacement repair、invalid replacement reject、task completion gate 保留和常规 ID 更新回归测试。`npm test` 2/2 通过，`npm run typecheck` 通过；全项目 Superwork unfinished Run `8366e625-323c-4547-ada8-cd57a1b86d23` 18/18 passed。",
-            "任务测试全部通过。Run ID 3d5cf6b1-3027-445e-91cd-d63eca195031"
+            "任务测试全部通过。Run ID 3d5cf6b1-3027-445e-91cd-d63eca195031",
+            "里程碑本机验收通过。Run ID 3d9cd74d-adbc-43f0-9d2b-7ffa97439cd0"
           ]
         },
         {
