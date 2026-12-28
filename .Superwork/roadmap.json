@@ -30,7 +30,7 @@
         "id": "project-overview-overlay",
         "title": "项目说明浮层扩展",
         "details": "沿用已有项目说明入口和覆盖范围，在浮层集中查看概览、任务、工作流与项目资料，保持架构工作台原有组织。",
-        "status": "current"
+        "status": "completed"
       },
       {
         "id": "preserve-project-scope",
@@ -604,7 +604,8 @@
           ],
           "acceptanceEvidence": [
             "实施完成。前后端 TypeScript 类型检查通过；浮层、任务和资料交互及归档预览定向回归 17/17 通过。2026-12-26 全项目登记测试 29/29 通过，Run ID 7bb0b62a-95db-40a0-9a20-4e0c640c762d。归档预览覆盖重命名、Unicode 路径、未暂存/已暂存改动、无 Git、父级 Git 拒绝与空仓库。Frontend lint 仍报告 DocumentWorkbench 中既有阅读器状态同步 useEffect 规则错误。",
-            "任务测试全部通过。Run ID d95fbd42-b62a-4632-a441-48c2701ad8f7"
+            "任务测试全部通过。Run ID d95fbd42-b62a-4632-a441-48c2701ad8f7",
+            "里程碑本机验收通过。Run ID c8f7628f-d1d8-4bd6-884e-b087339112c1"
           ]
         },
         {
@@ -650,7 +651,8 @@
           ],
           "acceptanceEvidence": [
             "已移除主页里程碑筛选和卡片，将右侧项目工作区布局改为单一文档阅读器。实际浏览器 AX 页面确认主页只有项目工具栏与阅读器，浮层保留任务分组和任务详情。Frontend 定向工作台与布局回归 38/38 通过；Frontend 类型检查通过。",
-            "任务测试全部通过。Run ID fda0e40d-8667-49c4-a0e1-e6480af7e4eb"
+            "任务测试全部通过。Run ID fda0e40d-8667-49c4-a0e1-e6480af7e4eb",
+            "里程碑本机验收通过。Run ID c8f7628f-d1d8-4bd6-884e-b087339112c1"
           ]
         },
         {
