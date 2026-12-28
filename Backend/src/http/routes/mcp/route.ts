@@ -1,4 +1,5 @@
 import { createMcpHandler } from "mcp-handler";
+import { registerDiagnostics } from "../../../ProjectValidation/devConsole";
 import { assertLocalhostMcpRequest } from "../../../ProjectData/localhostGuard";
 import { registerSuperworkMcpTools } from "../../../ProjectData/superworkMcp";
 import { registerProjectRoadmapMcpTools } from "../../../ProjectData/roadmapMcp";
@@ -6,17 +7,18 @@ import { registerProjectValidationTestTools } from "../../../ProjectValidation/t
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
-export const maxDuration = 120;
+export const maxDuration = 300;
 
 const mcpHandler = createMcpHandler(
-  server => {
+  async server => {
     registerSuperworkMcpTools(server);
     registerProjectRoadmapMcpTools(server);
     registerProjectValidationTestTools(server);
+    registerDiagnostics(server);
   },
   {
     serverInfo: {
-      name: "019-superwork-backend",
+      name: "b01-superwork-backend",
       version: "1.9.0-alpha",
     },
   },

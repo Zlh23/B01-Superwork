@@ -6,6 +6,7 @@ import type { FeatureFocus } from "../../WorkspaceLayout/navigation/focusModel";
 import { compareEntityLists, countChanges, type ChangeCounts, type DocumentChange } from "../documentComparison";
 import { ChangeBadge } from "./ChangeBadge";
 import { TestStatusBadge, type TestStatusBadgeValue } from "./TestStatusBadge";
+import { SelectableCard } from "@a03/workspace-ui";
 
 type Entity = SuperworkData | SuperworkFeature | SuperworkInterface;
 type EntityKind = "data" | "feature" | "interface";
@@ -34,12 +35,10 @@ export function FeatureCard({ feature, kind, selected, muted, signalLabel, chang
       <DocumentChangeMarker change={change}/>
       {externalSignal ? <span className="interface-feature__signal" role="img" title={signalLabel || "外部通信信号"} aria-label={`外部通信信号${signalLabel ? `：${signalLabel}` : ""}`} data-communication-signal="true" data-interface-id={feature.id}><svg viewBox="0 0 18 16" aria-hidden="true"><polygon points="4,1 14,1 17,8 14,15 4,15 1,8" /></svg></span> : null}
     </div> : null}
-    <div className={`feature-card__title${kind === "feature" && testIndicator ? " has-test-indicator" : ""}`} role="button" tabIndex={0} aria-pressed={!!selected} onClick={() => onSelect?.(feature)} onKeyDown={event => { if (event.repeat) return; if (event.key === "Enter" || event.key === " ") { event.preventDefault(); onSelect?.(feature); } }}>
-      <MarkdownView className={showMethod ? "interface-feature__title" : undefined} markdown={feature.title} />
-      {kind === "feature" ? <><TestStatusBadge indicator={testIndicator} showCount={false} className="feature-card__test-indicator" />{"prototype" in feature && feature.prototype ? <span className="feature-card__prototype-marker" role="img" aria-label="有原型说明" title="有原型说明">★</span> : null}</> : null}
-      {subtitle && !showMethod ? <span className="feature-card__subtitle">{subtitle}</span> : null}
-      {showMethod ? <span className="interface-feature__method" aria-label="接口类型">{subtitle}</span> : null}
-    </div>
+    <SelectableCard className={`feature-card__title${kind === "feature" && testIndicator ? " has-test-indicator" : ""}`} title={<><MarkdownView className={showMethod ? "interface-feature__title" : undefined} markdown={feature.title} />
+      {kind === "feature" ? <><TestStatusBadge indicator={testIndicator} showCount={false} className="feature-card__test-indicator" />{"prototype" in feature && feature.prototype ? <span className="feature-card__prototype-marker" role="img" aria-label="有原型说明" title="有原型说明">★</span> : null}</> : null}</>}
+      subtitle={subtitle && !showMethod ? subtitle : showMethod ? <span className="interface-feature__method" aria-label="接口类型">{subtitle}</span> : undefined}
+      selected={!!selected} onClick={() => onSelect?.(feature)} />
   </section>;
 }
 

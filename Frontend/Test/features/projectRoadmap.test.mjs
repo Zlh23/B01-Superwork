@@ -77,54 +77,54 @@ function useFakeGit(t, config) {
   });
 }
 
-test("Roadmap JSON Patch preserves the structured contract and serializes concurrent edits", async t => {
+test("Roadmap entity operations validate atomically and serialize concurrent edits", async t => {
   const { projectKey, projectDir } = await useFixture(t, "roadmap");
+  const roadmapPath = path.join(projectDir, ".Superwork", "roadmap.json");
+  await writeFile(roadmapPath, JSON.stringify(initialDocument));
   const empty = await readProjectRoadmap(projectKey);
-  assert.deepEqual(empty.document.roadmap, { milestones: [] });
   assert.equal(empty.path, ".Superwork/roadmap.json");
-
-  await applyProjectRoadmapPatch(projectKey, [{ op: "replace", path: "", value: initialDocument }]);
   await applyProjectRoadmapPatch(projectKey, [
-    { op: "add", path: "/roadmap/milestones/-", value: { id: "another-milestone", title: "Another milestone", details: "Details", status: "planned" } },
-    { op: "replace", path: "/launchPlans/current/summary", value: "Edited" },
+    { op: "add_milestone", milestone: { id: "another-milestone", title: "Another milestone", details: "Details", status: "planned" } },
+    { op: "update_plan", fields: { summary: "Edited" } },
   ]);
-  const beforeConcurrentAppend = (await readProjectRoadmap(projectKey)).document;
   await Promise.all([
-    applyProjectRoadmapPatch(projectKey, [{ op: "add", path: "/roadmap/milestones/-", value: { id: "concurrent-a", title: "Concurrent A", details: "", status: "planned" } }]),
-    applyProjectRoadmapPatch(projectKey, [{ op: "add", path: "/roadmap/milestones/-", value: { id: "concurrent-b", title: "Concurrent B", details: "", status: "planned" } }]),
+    applyProjectRoadmapPatch(projectKey, [{ op: "add_milestone", milestone: { id: "concurrent-a", title: "Concurrent A", details: "", status: "planned" } }]),
+    applyProjectRoadmapPatch(projectKey, [{ op: "add_milestone", milestone: { id: "concurrent-b", title: "Concurrent B", details: "", status: "planned" } }]),
   ]);
   const after = await readProjectRoadmap(projectKey);
   assert.deepEqual(after.document.roadmap.milestones.map(milestone => milestone.id), ["build-workbench", "another-milestone", "concurrent-a", "concurrent-b"]);
-  assert.equal(after.document.launchPlans.current.tasks[0].status, "planned");
-  assert.deepEqual(after.document.launchPlans.current.tasks[0].testTargets, [{ kind: "project" }]);
-  assert.notDeepEqual(beforeConcurrentAppend.roadmap.milestones, after.document.roadmap.milestones);
-
-  const persisted = JSON.parse(await readFile(path.join(projectDir, ".Superwork", "roadmap.json"), "utf8"));
+  assert.equal(after.document.launchPlans.current.summary, "Edited");
+  const persisted = JSON.parse(await readFile(roadmapPath, "utf8"));
   assert.equal(persisted.schemaVersion, 6);
-  await assert.rejects(
-    applyProjectRoadmapPatch(projectKey, [{ op: "remove", path: "/launchPlans/current/overview" }]),
-    error => error instanceof RoadmapError && /不符合结构/u.test(error.message),
-  );
-  await assert.rejects(
-    applyProjectRoadmapPatch(projectKey, [{ op: "replace", path: "/launchPlans/current/summary", value: "一二三四五六七八九十一二三四" }]),
-    error => error instanceof RoadmapError && /12 个字符/u.test(error.message),
-  );
-  await assert.rejects(
-    applyProjectRoadmapPatch(projectKey, [{ op: "replace", path: "/launchPlans/current/milestoneIds", value: [] }]),
-    error => error instanceof RoadmapError && /未认领的里程/u.test(error.message),
-  );
-  await assert.rejects(
-    applyProjectRoadmapPatch(projectKey, [{ op: "replace", path: "/roadmap/notAField", value: "bad" }]),
-    error => error instanceof RoadmapError && /路径不存在/u.test(error.message),
-  );
-  await assert.rejects(
-    applyProjectRoadmapPatch(projectKey, [{ op: "add", path: "/roadmap/milestones/-", value: { id: "build-workbench", title: "Duplicate", details: "", status: "planned" } }]),
-    error => error instanceof RoadmapError && /ID 重复/u.test(error.message),
-  );
-  await assert.rejects(
-    applyProjectRoadmapPatch("fixture", [{ op: "add", path: "/roadmap/__proto__/polluted", value: true }]),
-    error => error instanceof RoadmapError && /禁止/u.test(error.message),
-  );
+  await applyProjectRoadmapPatch(projectKey, [
+    { op: "add_milestone", milestone: { id: "atomic-milestone", title: "Atomic milestone", details: "", status: "planned" } },
+    { op: "add_task", task: { ...initialDocument.launchPlans.current.tasks[0], id: "atomic-task", title: "Atomic task", milestoneIds: ["atomic-milestone"] } },
+  ]);
+  const atomicDocument = (await readProjectRoadmap(projectKey)).document;
+  assert.ok(atomicDocument.roadmap.milestones.some(item => item.id === "atomic-milestone"));
+  assert.ok(atomicDocument.launchPlans.current.tasks.some(item => item.id === "atomic-task"));
+  const beforeFailure = await readFile(roadmapPath, "utf8");
+  await assert.rejects(applyProjectRoadmapPatch(projectKey, [
+    { op: "add_milestone", milestone: { id: "rollback", title: "Rollback", details: "", status: "planned" } },
+    { op: "add_task", task: { ...initialDocument.launchPlans.current.tasks[0], id: "invalid-task", milestoneIds: ["missing"] } },
+  ]));
+  assert.equal(await readFile(roadmapPath, "utf8"), beforeFailure, "failed batches leave no partial write");
+  await assert.rejects(applyProjectRoadmapPatch(projectKey, [{ op: "add_milestone", milestone: { id: "build-workbench", title: "Duplicate", details: "", status: "planned" } }]), /ID 已存在/u);
+});
+
+test("repair_document only replaces an invalid baseline and validates the replacement", async t => {
+  const { projectKey, projectDir } = await useFixture(t, "roadmap-legacy-repair");
+  const roadmapPath = path.join(projectDir, ".Superwork", "roadmap.json");
+  await writeFile(roadmapPath, JSON.stringify({ ...initialDocument, roadmap: { milestones: [{ ...initialDocument.roadmap.milestones[0], status: "in_progress" }] } }));
+  const replacement = structuredClone(initialDocument);
+  replacement.launchPlans.current.summary = "修复后的 Roadmap";
+  await applyProjectRoadmapPatch(projectKey, [{ op: "repair_document", document: replacement }]);
+  assert.deepEqual((await readProjectRoadmap(projectKey)).document, replacement);
+  await assert.rejects(applyProjectRoadmapPatch(projectKey, [{ op: "repair_document", document: initialDocument }]), /仅允许修复无效 Roadmap/u);
+  const invalidReplacement = structuredClone(replacement);
+  invalidReplacement.launchPlans.current.milestoneIds = ["missing-milestone"];
+  await writeFile(roadmapPath, "{ malformed json");
+  await assert.rejects(applyProjectRoadmapPatch(projectKey, [{ op: "repair_document", document: invalidReplacement }]), /不存在|未认领/u);
 });
 
 test("Roadmap supports parallel current milestones and requires tested completion", async t => {
@@ -134,22 +134,20 @@ test("Roadmap supports parallel current milestones and requires tested completio
   const completeCurrent = { op: "update_milestone", milestoneId: currentId, fields: { status: "completed" } };
   const completeTask = { op: "set_task_status", taskId: "add-structured-data", status: "completed" };
   const startNext = { op: "update_milestone", milestoneId: next.id, fields: { status: "current" } };
-  await applyProjectRoadmapPatch(projectKey, [{ op: "replace", path: "", value: initialDocument }]);
+  await writeFile(path.join(projectDir, ".Superwork", "roadmap.json"), JSON.stringify(initialDocument));
   await applyProjectRoadmapPatch(projectKey, [{ op: "add_milestone", milestone: next }]);
 
   const roadmapPath = path.join(projectDir, ".Superwork", "roadmap.json");
   const original = await readFile(roadmapPath, "utf8");
   await applyProjectRoadmapPatch(projectKey, [startNext]);
   assert.deepEqual((await readProjectRoadmap(projectKey)).document.roadmap.milestones.map(milestone => milestone.status), ["current", "current"]);
-  await assert.rejects(applyProjectRoadmapPatch(projectKey, [
-    { op: "replace", path: "/roadmap/milestones/0/status", value: "completed" },
-  ]), /未完成任务：Add structured data/u);
+  await assert.rejects(applyProjectRoadmapPatch(projectKey, [{ op: "update_milestone", milestoneId: currentId, fields: { status: "completed" } }]), /未完成任务：Add structured data/u);
   await applyProjectRoadmapPatch(projectKey, [{ op: "update_milestone", milestoneId: currentId, fields: { status: "paused" } }]);
   assert.equal((await readProjectRoadmap(projectKey)).document.launchPlans.current.tasks[0].status, "planned");
   assert.notEqual(await readFile(roadmapPath, "utf8"), original);
   await assert.rejects(applyProjectRoadmapPatch(projectKey, [completeTask]), /complete_project_task/u);
   await assert.rejects(applyProjectRoadmapPatch(projectKey, [{ op: "update_task", taskId: "add-structured-data", fields: { status: "completed" } }]), /complete_project_task/u);
-  await assert.rejects(applyProjectRoadmapPatch(projectKey, [{ op: "replace", path: "/launchPlans/current/tasks/0/status", value: "completed" }]), /complete_project_task/u);
+
   await assert.rejects(applyProjectRoadmapPatch(projectKey, [completeCurrent]), /未完成任务/u);
   await applyProjectRoadmapPatch(projectKey, [completeTask], { allowTaskCompletion: true, taskCompletionEvidence: "测试通过。Run ID fixture" });
   await applyProjectRoadmapPatch(projectKey, [completeCurrent], { allowCompletion: true });
@@ -160,10 +158,10 @@ test("Roadmap supports parallel current milestones and requires tested completio
 });
 
 test("Roadmap allows pausing only after an active task is returned to planned", async t => {
-  const { projectKey } = await useFixture(t, "pause-active-task");
+  const { projectKey, projectDir } = await useFixture(t, "pause-active-task");
   const document = structuredClone(initialDocument);
   document.launchPlans.current.tasks[0].status = "in_progress";
-  await applyProjectRoadmapPatch(projectKey, [{ op: "replace", path: "", value: document }]);
+  await writeFile(path.join(projectDir, ".Superwork", "roadmap.json"), JSON.stringify(document));
   await assert.rejects(applyProjectRoadmapPatch(projectKey, [
     { op: "update_milestone", milestoneId: "build-workbench", fields: { status: "paused" } },
   ]), /只能关联当前里程碑/u);
@@ -284,4 +282,29 @@ test("default history lookup reads one prior Tag summary; older Tags have no pla
   const earlier = await listEarlierGitHubLaunchVersions(projectKey, previous.versions[0].tag);
   assert.deepEqual(earlier.versions.map(version => version.tag), ["alpha-1.8", "alpha-1.4"]);
   assert.equal(fetchCalls, 1, "enumerating older tags does not read their plans");
+  const handlers = new Map();
+  registerProjectRoadmapMcpTools({ registerTool(name, spec, call) {
+    handlers.set(name, args => call(spec.inputSchema.parse({ projectKey, ...args })));
+  } });
+  const versions = async args => {
+    const result = await handlers.get("read_versions")(args);
+    assert.equal(result.isError, false, result.content[0].text);
+    return JSON.parse(result.content[0].text);
+  };
+  assert.equal((await versions({ currentTag: "alpha-2.0" })).versions[0].tag, "alpha-1.9");
+  assert.equal((await versions({ beforeTag: "alpha-1.9", limit: 1 })).nextOffset, 1);
+  assert.equal((await versions({ refresh: true, offset: 1, limit: 1 })).versions[0].tag, "alpha-1.8");
+  assert.deepEqual((await versions({ offset: 9 })).versions, []);
+  assert.equal((await versions({ tag: "alpha-1.9" })).commit, commits["alpha-1.9"]);
+  assert.ok((await handlers.get("read_versions")({ tag: "absent" })).isError);
+});
+
+import { registerProjectRoadmapMcpTools } from "../../../Backend/src/ProjectData/roadmapMcp.ts";
+import { versionsReadOptionsSchema, roadmapReadOptionsSchema } from "../../../Backend/src/ProjectData/roadmapContract.ts";
+
+test("Roadmap read selectors reject conflicting version choices and unknown fields", () => {
+  assert.equal(versionsReadOptionsSchema.safeParse({ projectKey: "fixture", tag: "v1" }).success, true);
+  assert.equal(versionsReadOptionsSchema.safeParse({ projectKey: "fixture", tag: "v1", beforeTag: "v0" }).success, false);
+  assert.equal(versionsReadOptionsSchema.safeParse({ projectKey: "fixture", offset: -1 }).success, false);
+  assert.equal(roadmapReadOptionsSchema.safeParse({ projectKey: "fixture", unexpected: true }).success, false);
 });

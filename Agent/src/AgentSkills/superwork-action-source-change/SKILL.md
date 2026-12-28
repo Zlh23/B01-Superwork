@@ -12,10 +12,12 @@ An approved implementation target, acceptance criteria, relevant source paths, a
 ## Procedure
 
 1. Inspect the existing implementation and callers before editing. Follow repository instructions and use an isolated worktree only when the task or repo workflow calls for one.
-2. Make the smallest coherent change that satisfies the accepted behavior. Keep source changes in source files and Superwork changes in MCP patches.
-3. Preserve unrelated user changes. Do not add old-version compatibility, aliases, migration paths, or dual-format parsing unless the user explicitly requests them.
-4. Update or add focused tests when implementation behavior changes. Do not describe a code edit as verified before running the relevant checks.
+2. Preserve the full accepted outcome and acceptance criteria. “Smallest coherent change” limits the diff and unnecessary complexity; it never authorizes shrinking the user's goal, dropping a material workflow or edge case, or substituting an MVP unless that scope is explicitly authorized.
+3. If delivery is staged, implement a coherent, testable stage that fits the documented end goal. Record deferred requirements, their reason, dependencies, user-visible effect, and verification status in the Plan. Do not imply the full request is complete while any accepted behavior remains deferred.
+4. Challenge the implementation plan for a missing critical path, an assumption that could force rework, or a symptom-only fix. Verify material assumptions with the cheapest discriminating source, contract, or runtime check. Include only changes supported by the accepted outcome, current project evidence, or a concrete risk; avoid speculative abstractions and future-proofing.
+5. Preserve unrelated user changes. Do not add old-version compatibility, aliases, migration paths, or dual-format parsing unless the user explicitly requests them.
+6. Update or add focused tests when implementation behavior changes. Do not describe a code edit as verified before running the relevant checks.
 
 ## Output
 
-List changed paths and behavior, relevant tests/checks still required, and known limitations. Keep changes inspectable for review.
+List changed paths and behavior, which accepted criteria they cover, relevant tests/checks still required, and any deferred requirements with their reasons. Keep changes inspectable for review.

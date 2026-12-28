@@ -32,7 +32,7 @@
           "input": "TestWindowProps",
           "output": "ReactElement",
           "description": "显示项目测试记录、分层状态树和详细诊断。",
-          "inputExample": "<TestWindow projectKey=\"019-superwork\" projectId=\"019-superwork\" projectName=\"019 Superwork\" environments={environments} domains={domains} testRunsRevision={7} onClose={close} />",
+          "inputExample": "<TestWindow projectKey=\"B01-Superwork\" projectId=\"B01-Superwork\" projectName=\"B01 Superwork\" environments={environments} domains={domains} testRunsRevision={7} onClose={close} />",
           "outputExample": "<section aria-label=\"项目测试\"><TestTree /><RunDetails /></section>"
         },
         {

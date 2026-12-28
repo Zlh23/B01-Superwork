@@ -1,8 +1,9 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
-import { FreePortGraphCanvas, freePortLayoutCacheKey, freePortLayoutSnapshotKey, type FreePortGraph, type FreePortLayoutSnapshot, type FreePortGraphSelection } from "@021/frontend-engine-ui";
+import { FreePortGraphCanvas, freePortLayoutCacheKey, freePortLayoutSnapshotKey, type FreePortGraph, type FreePortLayoutSnapshot, type FreePortGraphSelection } from "@a04/algorithm";
 import styles from "./PersistentFreePortGraphCanvas.module.css";
+import { orpc } from "../../orpc/client";
 
 type LayoutStatus = "loading" | "idle" | "queued" | "running" | "ready" | "stopped" | "failed";
 type LayoutProgress = { stage?: string; generation?: number; generations?: number; evaluated?: number; checked?: number; elapsedMs?: number; bestScore?: number };
@@ -28,13 +29,10 @@ export function PersistentFreePortGraphCanvas({
 
   useEffect(() => {
     const controller = new AbortController();
-    const query = new URLSearchParams({ name: projectKey, scope, cacheKey, snapshotKey });
     let timer: ReturnType<typeof setTimeout> | undefined;
     const poll = async () => {
       try {
-        const response = await fetch(`/api/project/layout-cache?${query}`, { cache: "no-store", signal: controller.signal });
-        if (!response.ok) throw new Error(`读取后端布局状态失败：HTTP ${response.status}`);
-        const body = await response.json() as { snapshot?: FreePortLayoutSnapshot | null; status?: { status?: LayoutStatus; message?: string; progress?: LayoutProgress; elapsedMs?: number } };
+        const body = await orpc.project.layoutCache({ projectKey, scope, cacheKey, snapshotKey }, { signal: controller.signal }) as { snapshot?: FreePortLayoutSnapshot | null; status?: { status?: LayoutStatus; message?: string; progress?: LayoutProgress; elapsedMs?: number } };
         const snapshot = body.snapshot?.key === snapshotKey ? body.snapshot : null;
         const reportedStatus = body.status?.status;
         const status: LayoutStatus = reportedStatus === "queued" || reportedStatus === "running" || reportedStatus === "ready" || reportedStatus === "stopped" || reportedStatus === "failed" || reportedStatus === "idle" ? reportedStatus : "idle";

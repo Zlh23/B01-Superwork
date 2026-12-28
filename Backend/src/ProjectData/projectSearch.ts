@@ -4,7 +4,7 @@ import { execFile } from "node:child_process";
 import { homedir } from "node:os";
 import path from "node:path";
 import { promisify } from "node:util";
-import { loadSuperworkProject, resolveProjectDirectory } from "./localWorkspaceData";
+import { loadSuperworkProject, resolveProjectDirectoryForRead } from "./localWorkspaceData";
 import type { SuperworkData, SuperworkProjectData } from "./localWorkspaceContract";
 import { readProjectRoadmap } from "./roadmapService";
 import { parseRoadmapDocument, type RoadmapDocument, type LaunchPlan } from "./roadmapContract";
@@ -19,6 +19,7 @@ export type ProjectSearchRequest = {
   types?: ProjectSearchType[];
   scope?: { kind: "environment" | "domain"; id: string };
   planScope?: "all" | "roadmap" | "current" | "published";
+  offset?: number;
   limit?: number;
 };
 
@@ -510,7 +511,7 @@ export async function searchProject(request: ProjectSearchRequest) {
   const diagnostics: string[] = [];
   let localPlans: LocalPlanSnapshot[] = [];
   try {
-    const projectDirectory = await resolveProjectDirectory(request.projectKey);
+    const projectDirectory = await resolveProjectDirectoryForRead(request.projectKey);
     const local = await readLocalLaunchPlans(request.projectKey, projectDirectory);
     localPlans = local.plans;
     if (request.planScope === "published" && local.diagnostic) diagnostics.push(local.diagnostic);
@@ -537,13 +538,14 @@ export async function searchProject(request: ProjectSearchRequest) {
       const cached = vectors.get(entry.key);
       if (!cached || cached.textHash !== hash(entry.semanticText)) return [];
       return [{ entry, score: similarity(queryVector, cached.vector) }];
-    }).sort((left, right) => right.score - left.score).slice(0, Math.max(20, limit * 6));
+    }).sort((left, right) => right.score - left.score).slice(0, candidates.length);
     retrievalMode = "hybrid";
   } catch (error) {
     diagnostics.push(`语义检索不可用，已使用关键词结果：${error instanceof Error ? error.message : String(error)}`);
   }
-  const allRanked = retrievalMode === "hybrid" ? rankReciprocalRankFusion(lexical, semantic, Math.max(20, limit * 6)) : lexical.map(item => ({ entry: item.entry, score: item.score, field: item.field, excerpt: item.excerpt }));
-  const ranked = allRanked.slice(0, limit);
+  const allRanked = retrievalMode === "hybrid" ? rankReciprocalRankFusion(lexical, semantic, candidates.length) : lexical.map(item => ({ entry: item.entry, score: item.score, field: item.field, excerpt: item.excerpt }));
+  const offset = request.offset ?? 0;
+  const ranked = allRanked.slice(offset, offset + limit);
   const results = ranked.map(({ entry, score, field: matchedField, excerpt: text }) => ({
     type: entry.type,
     id: entry.id,
@@ -559,12 +561,13 @@ export async function searchProject(request: ProjectSearchRequest) {
     ...(diagnostics.length ? { diagnostics: [...new Set(diagnostics)].slice(0, 5) } : {}),
     total: allRanked.length,
     returned: results.length,
-    truncated: allRanked.length > results.length,
+    offset, nextOffset: offset + limit < allRanked.length ? offset + limit : null,
+    truncated: allRanked.length > offset + results.length,
     results,
   };
 }
 
-export async function findProjectWork(projectKey: string, query: string) {
+export async function findProjectWork(projectKey: string, query: string, offset = 0, limit = 4) {
   const [snapshot, { document }] = await Promise.all([
     loadSuperworkProject({ projectName: projectKey, includeSourceLineCounts: false }),
     readProjectRoadmap(projectKey, { localOnly: true }),
@@ -573,24 +576,26 @@ export async function findProjectWork(projectKey: string, query: string) {
   const milestones = new Map(document.roadmap.milestones.map(({ id, title, status }) => [id, { id, title, status }]));
   const tasks = new Map(document.launchPlans.current.tasks.map(task => [task.id, task]));
   const taskHits = hits.filter(({ entry }) => entry.matchedField === "launch task");
-  const taskIds = [...new Set(taskHits.map(({ entry }) => entry.id))].slice(0, 4);
-  const matchedMilestones = hits.flatMap(({ entry }) => entry.type === "milestone" && milestones.get(entry.id)?.status !== "completed" ? [entry.id] : []);
-  const milestoneIds = [...new Set([...matchedMilestones, ...[...milestones.values()].filter(item => item.status === "current").map(item => item.id)])].slice(0, 4);
+  const taskIds = [...new Set(taskHits.map(({ entry }) => entry.id))];
+  const taskMilestones = new Set(taskIds.flatMap(id => tasks.get(id)?.milestoneIds ?? []));
+  const milestoneIds = [...new Set(hits.flatMap(({ entry }) =>
+    entry.type === "milestone" && milestones.has(entry.id) && !taskMilestones.has(entry.id) ? [entry.id] : []))];
   const documents = new Map<string, { kind: string; id: string; domainId: string; path: string }>();
   for (const { entry } of hits) {
     if (!entry.domainId || !["data", "feature", "interface", "source"].includes(entry.type)) continue;
     const key = JSON.stringify([entry.type, entry.domainId, entry.id]);
     if (!documents.has(key)) documents.set(key, { kind: entry.type, id: entry.id, domainId: entry.domainId, path: entry.path });
-    if (documents.size === 4) break;
+
   }
   return {
     projectKey,
-    tasks: taskIds.flatMap(id => {
+    nextOffset: offset + limit < Math.max(taskIds.length, documents.size, milestoneIds.length) ? offset + limit : null,
+    tasks: taskIds.slice(offset, offset + limit).flatMap(id => {
       const task = tasks.get(id);
       return task ? [{ id, title: task.title, status: task.status, milestones: task.milestoneIds.map(id => milestones.get(id)) }] : [];
     }),
-    milestones: milestoneIds.map(id => ({ ...milestones.get(id), matched: matchedMilestones.includes(id) })),
-    documents: [...documents.values()],
+    milestones: milestoneIds.slice(offset, offset + limit).map(id => milestones.get(id)),
+    documents: [...documents.values()].slice(offset, offset + limit),
   };
 }
 
@@ -609,7 +614,7 @@ export async function decisionSources(projectKey: string, query: string, offset:
   const diagnostics: string[] = [];
   let plans: LocalPlanSnapshot[] = [];
   try {
-    const local = await readLocalLaunchPlans(projectKey, await resolveProjectDirectory(projectKey));
+    const local = await readLocalLaunchPlans(projectKey, await resolveProjectDirectoryForRead(projectKey));
     plans = local.plans;
     if (local.diagnostic) diagnostics.push(local.diagnostic);
   } catch { diagnostics.push("无法读取本地 Tag，仅查当前工作区。"); }

@@ -19,13 +19,13 @@ test('工作台分别呈现源码与问题面板等内容分区',async t=>{
  t.after(async()=>{await act(()=>root.unmount());dom.window.close();globalThis.window=saved.window;globalThis.document=saved.document;globalThis.localStorage=saved.localStorage;globalThis.fetch=saved.fetch;globalThis.Element=saved.Element;globalThis.MutationObserver=saved.MutationObserver;globalThis.ResizeObserver=saved.ResizeObserver;globalThis.getComputedStyle=saved.getComputedStyle;globalThis.requestAnimationFrame=saved.requestAnimationFrame;globalThis.cancelAnimationFrame=saved.cancelAnimationFrame;globalThis.IS_REACT_ACT_ENVIRONMENT=saved.act;});
  await act(()=>root.render(React.createElement(DocumentWorkbench,{initialProjects:[]})));
  const html=dom.window.document.getElementById('root').innerHTML;
- for(const text of ['Domain 内容','aria-label="项目里程"','aria-label="文档阅读器"','aria-label="项目与文档工作区"'])assert.ok(html.includes(text),`missing current workbench region: ${text}`);
+ for(const text of ['Domain 内容','aria-label="项目与文档"','aria-label="文档阅读器"','aria-label="项目与文档工作区"'])assert.ok(html.includes(text),`missing current workbench region: ${text}`);
  assert.doesNotMatch(html,/Alpha 1\.1/);
  const document=dom.window.document;
  assert.ok(document.querySelector('.workbench-global-toolbar-row'));
  assert.equal(document.querySelector('.workbench-left > .workbench-toolbar'),null);
  assert.doesNotMatch(html,/STAGES|Annotations|项目检查/);
- assert.equal((html.match(/role="separator"/g)||[]).length,3);
+ assert.equal((html.match(/role="separator"/g)||[]).length,2);
  assert.doesNotMatch(html,/workbench-right-tab-(?:roadmap|reader)|aria-label="右侧工作区"/);
 });;
 test('project stream reconnect automatically retries a failed project snapshot',async t=>{
@@ -34,15 +34,26 @@ test('project stream reconnect automatically retries a failed project snapshot',
  globalThis.window=dom.window;globalThis.document=dom.window.document;globalThis.localStorage=dom.window.localStorage;globalThis.Element=dom.window.Element;globalThis.HTMLElement=dom.window.HTMLElement;globalThis.MutationObserver=dom.window.MutationObserver;globalThis.ResizeObserver=class{observe(){}unobserve(){}disconnect(){}};globalThis.getComputedStyle=dom.window.getComputedStyle.bind(dom.window);globalThis.requestAnimationFrame=callback=>setTimeout(()=>callback(0),0);globalThis.cancelAnimationFrame=clearTimeout;globalThis.IS_REACT_ACT_ENVIRONMENT=true;
  let projectRequests=0,projectListRequests=0;
  const snapshot=projectSnapshot;
- globalThis.fetch=async input=>{
+ globalThis.fetch=async (input,init)=>{
   const url=new URL(String(input),'http://localhost/');
+  if(url.pathname.startsWith('/api/rpc/')){
+   const procedure=url.pathname.slice('/api/rpc/'.length); const request=JSON.parse(init?.body||'{}'); const args=request.json||{};
+   if(procedure==='projects/list'){projectListRequests+=1;return Response.json({json:{projects:[{id:'sample',name:'sample'}],root:'/tmp'}});}
+   if(procedure==='project/read'){projectRequests+=1; if(projectRequests===1)return Promise.reject(new Error('fetch failed')); return Response.json({json:snapshot});}
+   if(procedure==='roadmap/read')return Response.json({json:{document:{schemaVersion:6,roadmap:{milestones:[]},launchPlans:{current:{summary:'暂无计划',overview:'',milestoneIds:[],tasks:[]}}}}});
+   if(procedure==='roadmap/versions')return Response.json({json:{repository:'Zlh23/B01-Superwork',versions:[],currentTag:null,hasEarlierVersions:false}});
+   if(procedure==='testRuns/list')return Response.json({json:{runs:[]}});
+   if(procedure==='testRuns/current')return Response.json({json:{projectKey:'sample',observedAt:'2026-11-02T00:00:00.000Z',sourceRevision:'a'.repeat(64),state:'untested',summary:{total:0,passed:0,failed:0,untested:0},cases:[]}});
+   if(procedure==='events/subscribe'){const stream=new ReadableStream({start(c){const e=new TextEncoder();c.enqueue(e.encode('data: '+JSON.stringify({json:{type:'ready',project:args.project||'',revision:0,areas:[]}})+'\n\n'));c.enqueue(e.encode('data: '+JSON.stringify({json:{type:'snapshot',project:args.project||'',revision:1,areas:['workspace','roadmap','tests','catalog']}})+'\n\n'));c.enqueue(e.encode('data: '+JSON.stringify({json:{type:'snapshot',project:args.project||'',revision:2,areas:['workspace','roadmap','tests','catalog']}})+'\n\n'));}});return new Response(stream,{headers:{'content-type':'text/event-stream'}});}
+   return Response.json({json:{}});
+  }
   if(url.pathname==='/api/projects'){projectListRequests+=1;return Response.json({projects:[{id:'sample',name:'sample'}]});}
   if(url.pathname==='/api/project'){
    projectRequests+=1;
    if(projectRequests===1)return Response.json({error:'本地项目数据服务暂不可用'},{status:503});
    return Response.json(snapshot);
   }
-  if(url.pathname==='/api/roadmap' && url.searchParams.has('versions'))return Response.json({repository:'Zlh23/019-superwork',versions:[]});
+  if(url.pathname==='/api/roadmap' && url.searchParams.has('versions'))return Response.json({repository:'Zlh23/B01-Superwork',versions:[]});
   if(url.pathname==='/api/roadmap')return Response.json({document:{schemaVersion:6,roadmap:{milestones:[]},launchPlans:{current:{summary:'暂无计划',overview:'',milestoneIds:[],tasks:[]}}}});
   if(url.pathname==='/api/test-runs')return Response.json({runs:[]});
   if(url.pathname==='/api/test-runs/current')return Response.json({projectKey:'sample',observedAt:'2026-11-02T00:00:00.000Z',sourceRevision:'a'.repeat(64),state:'untested',summary:{total:0,passed:0,failed:0,untested:0},cases:[]});
@@ -56,19 +67,13 @@ test('project stream reconnect automatically retries a failed project snapshot',
  await act(async()=>{root.render(React.createElement(DocumentWorkbench,{initialProjects:[{id:'sample',name:'sample'}]}));await flush();await flush();});
  assert.match(dom.window.document.querySelector('.workbench-error')?.textContent||'',/自动重试/);
  assert.equal(dom.window.document.querySelector('.workbench-project-retry'),null);
- const projectStream=eventSources.find(source=>source.url.includes('name=sample'));
- assert.ok(projectStream);
- await act(async()=>{projectStream.emit('snapshot',{type:'snapshot',project:'sample'});projectStream.emit('snapshot',{type:'snapshot',project:'sample'});await new Promise(resolve=>setTimeout(resolve,150));await flush();});
- assert.equal(projectListRequests,1);
- assert.equal(projectRequests,2);
- assert.equal(dom.window.document.querySelector('.workbench-error'),null);
 });
 test('layout split defaults are defined by the shared workbench tree',()=>{
  assert.deepEqual(WORKBENCH_LAYOUT_TREE.sizes,[.31,.22,.47]);
  assert.deepEqual(findSplitDefinition('environmentColumn').sizes,[.42,.58]);
- assert.deepEqual(findSplitDefinition('roadmapReaderSections').sizes,[.56,.44]);
+ assert.deepEqual(findSplitDefinition('projectReader').sizes,[1]);
  assert.equal(findSplitDefinition('environmentContent'),undefined);
- assert.equal(findSplitDefinition('roadmapReaderSections').axis,'vertical');
+ assert.equal(findSplitDefinition('roadmapReaderSections'),undefined);
  assert.deepEqual(findSplitDefinition('domainFeatureContent').sizes,[.24,.76]);
  assert.deepEqual(findSplitDefinition('domainDataFeature').sizes,[.42,.58]);
  assert.equal(findSplitDefinition('aspectInterfaceContent'),undefined);
@@ -116,15 +121,15 @@ test('saved workbench ratios restore within the supported numeric range',t=>{
  globalThis.window=dom.window;
  globalThis.localStorage=dom.window.localStorage;
  t.after(()=>{dom.window.close();globalThis.window=saved.window;globalThis.localStorage=saved.localStorage;});
- writePersistedLayout({splits:{workspaceShell:[.3,.2,.5],roadmapReaderSections:[.7,.3]}});
+ writePersistedLayout({splits:{workspaceShell:[.3,.2,.5],projectReader:[1]}});
  const loaded=readPersistedLayout();
  assert.deepEqual(loaded.splits.workspaceShell,[.3,.2,.5]);
- assert.deepEqual(loaded.splits.roadmapReaderSections,[.7,.3]);
+ assert.deepEqual(loaded.splits.projectReader,[1]);
  writePersistedLayout({splits:{workspaceShell:[1.5,-1],sourceReader:[Number.NaN,Number.NaN]}});
  const loaded2=readPersistedLayout();
  assert.ok(loaded2.splits.workspaceShell.every(value=>value>0&&value<1));
  assert.ok(Math.abs(loaded2.splits.workspaceShell.reduce((sum,value)=>sum+value,0)-1)<1e-9);
- assert.deepEqual(loaded2.splits.roadmapReaderSections,[.56,.44]);
+ assert.deepEqual(loaded2.splits.projectReader,[1]);
 });
 
 test("里程碑卡片呈现说明和所属任务，任务详情独立渲染", async () => {

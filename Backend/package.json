@@ -1,5 +1,5 @@
 {
-  "name": "019-superwork-backend",
+  "name": "b01-superwork-backend",
   "private": true,
   "type": "module",
   "scripts": {
@@ -9,8 +9,11 @@
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
+    "@a01/devconsole-node": "file:vendor/a01-devconsole-node-1.0.0.tgz",
+    "@a02/filekit": "file:vendor/a02/a02-filekit-1.0.0.tgz",
     "@modelcontextprotocol/server": "^2.4.0",
     "@next/env": "16.3.5",
+    "@orpc/server": "2.0.0-beta.55",
     "mcp-handler": "^2.3.0",
     "zod": "^4.6.7"
   },

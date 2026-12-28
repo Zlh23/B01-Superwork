@@ -1,6 +1,7 @@
 "use client";
 
 import { useMemo, useState } from "react";
+import { ActionButton, Disclosure, Tabs } from "@a03/workspace-ui";
 import { groupMilestoneTasks } from "../workspace/milestoneTasks";
 import { ScrollFadeViewport } from "./ScrollFadeViewport";
 import type { SuperworkDomain, SuperworkEnvironment } from "../../../../Backend/src/ProjectData/localWorkspaceContract";
@@ -12,7 +13,7 @@ export function testScopeKey(scope: TestRunScope): string {
   return scope.kind === "project" ? "project" : `${scope.kind}:${scope.id}`;
 }
 
-function testTargetName(scope: TestRunScope, projectName: string, environments: Array<Pick<SuperworkEnvironment, "id" | "name">>, domains: SuperworkDomain[]): string {
+export function testTargetName(scope: TestRunScope, projectName: string, environments: Array<Pick<SuperworkEnvironment, "id" | "name">>, domains: SuperworkDomain[]): string {
   if (scope.kind === "project") return projectName;
   if (scope.kind === "environment") return environments.find(environment => environment.id === scope.id)?.name ?? scope.id;
   if (scope.kind === "domain") return domains.find(domain => domain.id === scope.id)?.name ?? scope.id;
@@ -32,7 +33,7 @@ function testTreeNode(root: TestTreeNode, target: TestRunScope): TestTreeNode | 
   return visit(root);
 }
 
-function relatedDocumentLabel(reference: CurrentVersionDocumentReference, environments: Array<Pick<SuperworkEnvironment, "id" | "name">>, domains: SuperworkDomain[]): string {
+export function relatedDocumentLabel(reference: CurrentVersionDocumentReference, environments: Array<Pick<SuperworkEnvironment, "id" | "name">>, domains: SuperworkDomain[]): string {
   if (reference.kind === "environment") return environments.find(environment => environment.id === reference.id)?.name ?? reference.id;
   const domain = domains.find(item => item.id === (reference.kind === "domain" ? reference.id : reference.domainId));
   if (reference.kind === "domain") return domain ? `${domain.name} 简介` : reference.id;
@@ -112,13 +113,10 @@ export function CurrentVersionTaskDetail({ task, milestones, testTree, hasTestRu
   </>;
   return <section className="project-plan-task-detail">
     <header className="project-plan-task-detail__header"><h2>{task.title}</h2><span data-status={task.status}>{TASK_LABELS[task.status]}</span></header>
-    <div className="project-plan-task-detail-tabs" role="tablist" aria-label={`${task.title} 任务详情`}>
-      {([ ["context", "任务上下文"], ["related", "关联"] ] as const).map(([tab, label]) => <button key={tab} type="button" role="tab" aria-selected={activeTab === tab} className={activeTab === tab ? "is-active" : ""} onClick={() => setActiveTab(tab)}>{label}</button>)}
-    </div>
-    <div className="project-plan-task-detail-content" role="tabpanel" aria-label={activeTab === "context" ? "任务上下文" : "任务关联"}>
-      {activeTab === "context" ? <ScrollFadeViewport className="project-plan-task-detail-scroll-region" viewportClassName="project-plan-task-detail-panel project-plan-task-detail-panel--summary">{taskDetails}</ScrollFadeViewport>
-        : <ScrollFadeViewport className="project-plan-task-detail-scroll-region" viewportClassName="project-plan-task-detail-panel project-plan-task-detail-panel--related">{related}</ScrollFadeViewport>}
-    </div>
+    <Tabs className="project-plan-task-detail-tabs" listClassName="project-plan-task-detail-tabs__list" tabClassName="project-plan-task-detail-tabs__tab" panelClassName="project-plan-task-detail-content" ariaLabel={`${task.title} 任务详情`} value={activeTab} onValueChange={value => setActiveTab(value as "context" | "related")} items={[
+      { id: "context", label: "任务上下文", content: <ScrollFadeViewport className="project-plan-task-detail-scroll-region" viewportClassName="project-plan-task-detail-panel project-plan-task-detail-panel--summary">{taskDetails}</ScrollFadeViewport> },
+      { id: "related", label: "关联", content: <ScrollFadeViewport className="project-plan-task-detail-scroll-region" viewportClassName="project-plan-task-detail-panel project-plan-task-detail-panel--related">{related}</ScrollFadeViewport> },
+    ]} />
   </section>;
 }
 
@@ -128,8 +126,8 @@ const MILESTONE_FILTERS = [
   { id: "paused", title: "暂停" },
   { id: "completed", title: "完成" },
 ] as const;
-const MILESTONE_LABELS = { current: "当前", planned: "计划", paused: "暂停", completed: "完成" };
-const TASK_LABELS = { planned: "计划中", in_progress: "进行中", completed: "已完成" };
+export const MILESTONE_LABELS = { current: "当前", planned: "计划", paused: "暂停", completed: "完成" };
+export const TASK_LABELS = { planned: "计划中", in_progress: "进行中", completed: "已完成" };
 
 export function MilestoneTaskView({ tasks, milestones, selectedTaskId, onSelectTask, onSetMilestoneStatus, onCompleteMilestone }: {
   tasks: CurrentVersionTask[];
@@ -154,20 +152,19 @@ export function MilestoneTaskView({ tasks, milestones, selectedTaskId, onSelectT
       </button>)}
     </div>
     <div className="project-plan-milestone-cards" key={activeFilter}>
-      {visible.map(({ milestone, tasks: linkedTasks }) => <details key={milestone.id} className="project-plan-milestone">
-        <summary className="project-plan-milestone__toggle">
+      {visible.map(({ milestone, tasks: linkedTasks }) => <Disclosure key={milestone.id} className="project-plan-milestone" title={<span className="project-plan-milestone__toggle">
           <span>{milestone.title}</span><small>{MILESTONE_LABELS[milestone.status]} · {linkedTasks.length} 个任务</small>
-        </summary>
+        </span>}>
         <div className="project-plan-milestone__body">
           <section aria-label="里程碑说明" className="project-plan-milestone__description">
             <p>{milestone.details || "尚未记录里程碑说明。"}</p>
             {(onSetMilestoneStatus || onCompleteMilestone) && <div className="project-plan-milestone__actions">
-              {milestone.status !== "completed" && onCompleteMilestone && <button type="button" onClick={() => onCompleteMilestone?.(milestone)}>测试并完成 · 上传保存点</button>}
+              {milestone.status !== "completed" && onCompleteMilestone && <ActionButton type="button" variant="primary" onClick={() => onCompleteMilestone?.(milestone)}>测试并完成 · 上传保存点</ActionButton>}
               {milestone.status === "completed" && onSetMilestoneStatus
-                ? <><button type="button" onClick={() => onSetMilestoneStatus(milestone, "planned")}>返工计划</button><button type="button" onClick={() => onSetMilestoneStatus(milestone, "current")}>返工并设为当前</button></>
+                ? <><ActionButton type="button" onClick={() => onSetMilestoneStatus(milestone, "planned")}>返工计划</ActionButton><ActionButton type="button" onClick={() => onSetMilestoneStatus(milestone, "current")}>返工并设为当前</ActionButton></>
                 : milestone.status === "current"
-                ? <button type="button" onClick={() => onSetMilestoneStatus?.(milestone, "paused")}>暂停</button>
-                : <button type="button" onClick={() => onSetMilestoneStatus?.(milestone, "current")}>{milestone.status === "paused" ? "恢复为当前" : "设为当前"}</button>}
+                ? <ActionButton type="button" onClick={() => onSetMilestoneStatus?.(milestone, "paused")}>暂停</ActionButton>
+                : <ActionButton type="button" onClick={() => onSetMilestoneStatus?.(milestone, "current")}>{milestone.status === "paused" ? "恢复为当前" : "设为当前"}</ActionButton>}
             </div>}
           </section>
           <section aria-label="所属任务" className="project-plan-milestone__tasks">
@@ -179,7 +176,7 @@ export function MilestoneTaskView({ tasks, milestones, selectedTaskId, onSelectT
             {!linkedTasks.length && <p className="project-plan-tab-empty">此版本暂无任务。</p>}
           </section>
         </div>
-      </details>)}
+      </Disclosure>)}
       {!visible.length && <p className="project-plan-tab-empty">此状态暂无里程碑。</p>}
     </div>
   </div>;

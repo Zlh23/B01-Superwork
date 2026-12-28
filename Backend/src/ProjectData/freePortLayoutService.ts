@@ -2,13 +2,13 @@ import { watch, type FSWatcher } from "node:fs";
 import { readdir } from "node:fs/promises";
 import { Worker } from "node:worker_threads";
 import path from "node:path";
-import { listLocalProjects, loadSuperworkProject, resolveProjectDirectory } from "./localWorkspaceData";
+import { createProjectsCatalogWatcher, listLocalProjects, loadSuperworkProject } from "./localWorkspaceData";
 import { environmentFreePortGraph, projectFreePortGraph } from "./freePortGraphInput";
 import type { ProjectGraph } from "./localWorkspaceContract";
 import { readFreePortLayout, writeFreePortLayout } from "./freePortLayoutStore";
-import { freePortLayoutSnapshotKey, type FreePortGraph, type FreePortLayoutSnapshot } from "../../../Frontend/vendor/021-FAE/Frontend Engine/src/Algorithms/graph/freePortLayout";
+import { freePortLayoutSnapshotKey, type FreePortGraph, type FreePortLayoutSnapshot } from "../../../Frontend/vendor/a04/src/Algorithms/graph/freePortLayout";
 import { freePortLayoutCacheKey } from "./freePortLayoutIdentity";
-import type { GpuLayoutProgress } from "../../../Frontend/vendor/021-FAE/Frontend Engine/src/Algorithms/graph/algorithmGpu/freePortLayoutGpu";
+import type { GpuLayoutProgress } from "../../../Frontend/vendor/a04/src/Algorithms/graph/algorithmGpu/freePortLayoutGpu";
 
 export type FreePortLayoutJobStatus = { status: "idle" | "queued" | "running" | "ready" | "stopped" | "failed"; key: string; message?: string; elapsedMs?: number; scorer?: string; snapshotAvailable?: boolean; bestScore?: number; progress?: GpuLayoutProgress };
 type Job = { projectKey: string; scope: string; key: string; graph: FreePortGraph };
@@ -23,7 +23,7 @@ const pendingByScope = new Map<string, Job>();
 const projectWatchers = new Map<string, Map<string, FSWatcher>>();
 let activeWorker: Worker | null = null;
 let pumpRunning = false;
-let rootWatcher: FSWatcher | undefined;
+let stopCatalog: (() => void) | undefined;
 let started = false;
 
 const scopeId = (projectKey: string, scope: string) => `${projectKey}\u0000${scope}`;
@@ -80,7 +80,9 @@ export async function ensureProjectFreePortLayouts(projectKey: string): Promise<
 }
 
 function watchProjectMetadata(projectKey: string, projectRoot: string): void {
-  if (projectWatchers.has(projectKey)) return;
+  const previous = projectWatchers.get(projectKey);
+  if (previous?.has(path.join(projectRoot, ".Superwork"))) return;
+  previous?.forEach(watcher => watcher.close());
   const watchers = new Map<string, FSWatcher>();
   projectWatchers.set(projectKey, watchers);
   const metadataRoot = path.join(projectRoot, ".Superwork");
@@ -134,9 +136,9 @@ async function startNext(job: Job): Promise<void> {
   const progressTimer = setInterval(() => {
     const current = statusByScope.get(id);
     if (settled || current?.key !== job.key || current.status !== "running") return;
-    const progress = current.progress ?? { stage: "021 原生 Algorithm B 完整布局", generation: 0, generations: 1, evaluated: 0, checked: 0, proxyScore: 0, exactCrossings: null, elapsedMs: 0 };
+    const progress = current.progress ?? { stage: "A04 原生 Algorithm B 完整布局", generation: 0, generations: 1, evaluated: 0, checked: 0, proxyScore: 0, exactCrossings: null, elapsedMs: 0 };
     const elapsedMs = Date.now() - workerStartedAt;
-    statusByScope.set(id, { ...current, elapsedMs, progress: { ...progress, stage: "021 原生 Algorithm B 完整布局", elapsedMs } });
+    statusByScope.set(id, { ...current, elapsedMs, progress: { ...progress, stage: "A04 原生 Algorithm B 完整布局", elapsedMs } });
   }, 1000);
   progressTimer.unref();
   let persistedScore = Number.POSITIVE_INFINITY;
@@ -221,7 +223,7 @@ async function pump(): Promise<void> {
 async function syncCatalog(refreshLayouts = true): Promise<void> {
   let projects;
   try { projects = await listLocalProjects(); } catch { return; }
-  const projectRoot = path.resolve(process.env.SUPERWORK_PROJECTS_ROOT || path.resolve(process.cwd(), "../.."));
+  const projectRoot = path.resolve(process.env.SUPERWORK_PROJECTS_ROOT || path.resolve(process.cwd(), "../../.."));
   const active = new Set(projects.map(project => project.id));
   for (const [projectKey, watchers] of projectWatchers) {
     if (active.has(projectKey)) continue;
@@ -230,7 +232,7 @@ async function syncCatalog(refreshLayouts = true): Promise<void> {
   }
   for (const project of projects) {
     try {
-      const root = await resolveProjectDirectory(project.id, projectRoot);
+      const root = path.join(projectRoot, ...project.folders, path.basename(project.id));
       watchProjectMetadata(project.id, root);
       if (refreshLayouts) await refreshProjectLayouts(project.id);
     } catch { /* Invalid projects are surfaced by the workspace API. */ }
@@ -240,12 +242,7 @@ async function syncCatalog(refreshLayouts = true): Promise<void> {
 export function startFreePortLayoutService(): void {
   if (started) return;
   started = true;
-  const projectRoot = path.resolve(process.env.SUPERWORK_PROJECTS_ROOT || path.resolve(process.cwd(), "../.."));
-  try {
-    rootWatcher = watch(projectRoot, { persistent: false }, eventType => {
-      if (eventType === "rename") void syncCatalog();
-    });
-  } catch { /* Initial project scan still covers the configured root. */ }
+  stopCatalog = createProjectsCatalogWatcher(() => void syncCatalog(false));
   // Keep startup responsive after a shared layout-input change. Reconcile a
   // project's snapshots when that project is opened or its metadata changes,
   // rather than queuing every workspace graph before the UI can use one.
@@ -258,7 +255,7 @@ export function getFreePortLayoutJobStatus(projectKey: string, scope: string, ke
 }
 
 export function stopFreePortLayoutService(): void {
-  rootWatcher?.close();
+  stopCatalog?.();
   projectWatchers.forEach(watchers => watchers.forEach(watcher => watcher.close()));
   projectWatchers.clear();
   void activeWorker?.terminate();

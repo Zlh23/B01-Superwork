@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { SourceTokens, useSourceHighlight } from "./CodeHighlight";
+import { orpc } from "../../orpc/client";
 
 export function SourceReader({ refreshKey = 0, currentSourceFiles = [], selectedFilePath = "", sourceProject = "", readCurrentSource = false, targetSourceLine }: { refreshKey?: number; currentSourceFiles?: string[]; selectedFilePath?: string; sourceProject?: string; readCurrentSource?: boolean; targetSourceLine?: number | null }) {
   const [sourceBody, setSourceBody] = useState<{ key: string; content: string; error: string }>({ key: "", content: "", error: "" });
@@ -21,11 +22,8 @@ export function SourceReader({ refreshKey = 0, currentSourceFiles = [], selected
   useEffect(() => {
     if (!sourceReadKey || !selectedFilePath) return;
     const controller = new AbortController();
-    const params = new URLSearchParams({ name: sourceProject, path: selectedFilePath });
-    void fetch(`/api/project/source?${params}`, { signal: controller.signal })
-      .then(async response => {
-        const data = await response.json();
-        if (!response.ok) throw new Error(data.error || "源码正文读取失败");
+    void orpc.project.source({ name: sourceProject, path: selectedFilePath }, { signal: controller.signal })
+      .then(data => {
         if (!controller.signal.aborted) {
           setSourceBody({ key: sourceReadKey, content: typeof data.content === "string" ? data.content : "", error: "" });
         }

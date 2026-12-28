@@ -7,6 +7,8 @@ import {
   applyProjectPatch,
   initializeProjectDocuments,
   listProjectsForMcp,
+  readProjectRegistry,
+  writeProjectRegistry,
   readEntity,
   readEntityContext,
   readProjectMap,
@@ -46,6 +48,9 @@ const deploymentConfigSchema = z.object({
   launchMarkdown: z.string(),
 }).strict();
 const patchSchema = z.discriminatedUnion("op", [
+  z.object({ op: z.literal("upsert_workflow"), workflow: z.object({
+    id: z.string().trim().min(1), title: z.string().trim().min(1), descriptionMarkdown: z.string().trim().min(1),
+  }).strict() }).strict(),
   z.object({ op: z.literal("set_field"), target: entityTargetSchema, field: z.string().min(1), value: z.unknown().describe("字段值；传 null 会移除该字段") }),
   z.object({ op: z.literal("replace_test_catalog"), testCatalog: z.object({
     features: z.array(z.unknown()).optional(), interfaces: z.array(z.unknown()), domains: z.array(z.unknown()), environments: z.array(z.unknown()), project: z.array(z.unknown()),
@@ -158,24 +163,34 @@ function toolError(error: unknown) {
 }
 
 export function registerSuperworkMcpTools(server: McpServer): void {
-  const projectKeySchema = z.string().min(1);
-  const id = z.string().min(1);
-  server.registerTool("read_task_context", {
-    title: "读取任务上下文",
-    description: "按 ID 读取任务、里程碑状态和关联 ID。按需展开文档、测试或验收证据。",
-    inputSchema: z.object({ projectKey: projectKeySchema, taskId: id, include: z.array(z.enum(["documents", "tests", "evidence"])).max(3).optional() }).strict(),
-  }, async ({ projectKey, taskId, include }) => {
-    try { return textResult(await readTaskContext(projectKey, taskId, include)); }
-    catch (error) { return toolError(error); }
-  });
-
-  server.registerTool("find_project_work", {
-    title: "定位项目任务",
-    description: "按请求描述定位当前 Plan 的任务、所属里程碑状态及相关项目文档。已知任务 ID 请直接读取任务上下文。",
-    inputSchema: z.object({ projectKey: projectKeySchema, query: z.string().trim().min(1).max(500) }).strict(),
-  }, async ({ projectKey, query }) => {
-    try { return textResult(await findProjectWork(projectKey, query)); }
-    catch (error) { return toolError(error); }
+  const projectKeySchema = z.string().trim().min(1);
+  const id = z.string().trim().min(1);
+  const offsetSchema = z.number().int().nonnegative().optional();
+  const limitSchema = z.number().int().min(1).max(100).optional();
+  server.registerTool("query_tasks", {
+    description: "taskId 查详情，query 搜任务与文档，否则分页列任务，可按 milestoneId 筛选。证据从最新一条开始。",
+    inputSchema: z.object({
+      projectKey: projectKeySchema, taskId: id.optional(), query: z.string().trim().min(1).max(500).optional(),
+      milestoneId: id.optional(), offset: offsetSchema, limit: limitSchema,
+      include: z.array(z.enum(["documents", "tests", "evidence"])).max(3).optional(),
+      evidenceOffset: offsetSchema, evidenceLimit: limitSchema,
+    }).strict(),
+  }, async ({ projectKey, taskId, query, milestoneId, offset, limit, include, evidenceOffset, evidenceLimit }) => {
+    try {
+      if ([taskId, query, milestoneId].filter(Boolean).length > 1) throw new RoadmapError("taskId、query、milestoneId 互斥");
+      if (taskId && (offset !== undefined || limit !== undefined)) throw new RoadmapError("taskId 不接受 offset、limit");
+      if (include && !taskId) throw new RoadmapError("include 需要 taskId");
+      if ((evidenceOffset !== undefined || evidenceLimit !== undefined) && !include?.includes("evidence"))
+        throw new RoadmapError("证据分页需要 include evidence");
+      if (taskId) return textResult(await readTaskContext(projectKey, taskId, include, evidenceOffset, evidenceLimit));
+      if (query) return textResult(await findProjectWork(projectKey, query, offset, limit));
+      const { document } = await readProjectRoadmap(projectKey, { localOnly: true });
+      const tasks = document.launchPlans.current.tasks.filter(t => !milestoneId || t.milestoneIds.includes(milestoneId));
+      const start = offset ?? 0;
+      const end = start + (limit ?? 20);
+      return textResult({ total: tasks.length, offset: start, nextOffset: end < tasks.length ? end : null,
+        tasks: tasks.slice(start, end).map(({ id, title, status, milestoneIds }) => ({ id, title, status, milestoneIds })) });
+    } catch (error) { return toolError(error); }
   });
 
   server.registerTool("read_document_relations", {
@@ -210,7 +225,7 @@ export function registerSuperworkMcpTools(server: McpServer): void {
     "initialize_project_documents",
     {
       title: "初始化 Superwork 项目文档",
-      description: "为已有源码目录且尚无 .Superwork/project.json 的项目，一次性串行创建 Project、Environment、Domain 文档及空 Roadmap。Backend 会先在临时目录校验完整文档集，再原子提交；已初始化项目不会被覆盖。Data、Feature、Interface 可在初始化后通过 apply_project_patch 添加。",
+      description: "为已有源码目录原子创建项目、环境、域与空路线图，拒绝覆盖。",
       inputSchema: projectInitializationSchema,
     },
     async (input) => {
@@ -227,17 +242,38 @@ export function registerSuperworkMcpTools(server: McpServer): void {
     {
       title: "列出 Superwork 项目",
       description: "列出可用项目 ID 与名称。",
-      inputSchema: z.object({}),
+      inputSchema: z.object({ offset: offsetSchema, limit: limitSchema }).strict(),
     },
-    async () => {
+    async ({ offset = 0, limit = 50 }) => {
       try {
         const projects = await listProjectsForMcp();
-        return textResult({ projects });
+        return textResult({ projects: projects.slice(offset, offset + limit), nextOffset: offset + limit < projects.length ? offset + limit : null });
       } catch (error) {
         return toolError(error);
       }
     },
   );
+
+  server.registerTool("read_private_project_registry", {
+    title: "读取私有项目登记",
+    description: "读取 superwork-data 中的项目引用清单及 GitHub 版本标识，不返回凭据。",
+    inputSchema: z.object({}).strict(),
+  }, async () => {
+    try { return textResult(await readProjectRegistry()); }
+    catch (error) { return toolError(error); }
+  });
+
+  server.registerTool("write_private_project_registry", {
+    title: "更新私有项目登记",
+    description: "以读取时的 blobSha 做并发校验，更新 superwork-data/registry.json。仅保存仓库引用和分组。",
+    inputSchema: z.object({ expectedBlobSha: z.string().min(1), registry: z.unknown(), message: z.string().min(1).max(200) }).strict(),
+  }, async input => {
+    try {
+      const { repository, branch, blobSha, commitSha } = await writeProjectRegistry(input);
+      return textResult({ ok: true, repository, branch, blobSha, commitSha });
+    }
+    catch (error) { return toolError(error); }
+  });
 
   server.registerTool(
     "read_project_map",
@@ -245,7 +281,7 @@ export function registerSuperworkMcpTools(server: McpServer): void {
       title: "读取项目索引",
       description: "读取项目、Environment、Domain 与实体 ID 索引；默认不含测试目录和关系图。scope 可限定 Environment 或 Domain；测试目录、关系图及诊断明细通过显式选项请求。",
       inputSchema: z.object({
-        projectKey: z.string().min(1).describe("项目目录 ID，例如 019-superwork"),
+        projectKey: z.string().min(1).describe("项目目录 ID，例如 B01-Superwork"),
         scope: projectMapScopeSchema.optional(),
         includeGraph: z.boolean().optional(),
         includeDiagnostics: z.boolean().optional(),
@@ -282,7 +318,11 @@ export function registerSuperworkMcpTools(server: McpServer): void {
       }).strict(),
     },
     async ({ projectKey, ...options }) => {
-      try { return textResult(await readProjectTests(projectKey, options)); }
+      try {
+        const page = await readProjectTests(projectKey, options);
+        return textResult({ ...page, nextOffset: page.offset + page.limit < page.total ? page.offset + page.limit : null,
+          tests: page.tests.map(({ id, title, owner, group }) => ({ id, title, owner, group })) });
+      }
       catch (error) { return toolError(error); }
     },
   );
@@ -291,21 +331,27 @@ export function registerSuperworkMcpTools(server: McpServer): void {
     "read_entity",
     {
       title: "读取一个项目实体",
-      description: "按 ID 读取项目实体；includeContext 可附带相关接口绑定和诊断。",
+      description: "按 ID 读原文。项目默认给指南目录，workflowIds 选正文或 includeFull 全读。",
       inputSchema: z.object({
         projectKey: z.string().min(1),
         target: entityTargetSchema,
         includeContext: z.boolean().optional(),
+        includeFull: z.boolean().optional(),
+        workflowIds: z.array(id).min(1).optional(),
       }).strict(),
     },
-    async ({ projectKey, target, includeContext }) => {
+    async ({ projectKey, target, includeContext, includeFull, workflowIds }) => {
       try {
-        if (includeContext) {
-          const response = await readEntityContext(projectKey, target as EntityTarget);
-          return textResult({ entity: response.entity, context: response.context });
-        }
-        const response = await readEntity(projectKey, target as EntityTarget);
-        return textResult({ entity: response.entity });
+        if (workflowIds && (includeFull || target.kind !== "project")) throw new DocumentValidationError("workflowIds 仅适用于项目且与 includeFull 互斥");
+        const response = includeContext ? await readEntityContext(projectKey, target) : await readEntity(projectKey, target);
+        const context = "context" in response ? response.context : undefined;
+        if (target.kind !== "project" || includeFull) return textResult({ entity: response.entity, context });
+        const { id, name, purposeMarkdown, workflows = [] } = response.entity as import("./localWorkspaceContract").SuperworkProjectData["project"];
+        return textResult({ entity: { id, name, purposeMarkdown,
+          workflowIndex: workflows.map(({ id, title }) => ({ id, title })),
+          workflows: workflowIds && workflows.filter(w => workflowIds.includes(w.id)),
+          missingWorkflowIds: workflowIds?.filter(id => !workflows.some(w => w.id === id)),
+        }, context });
       } catch (error) {
         return toolError(error);
       }
@@ -346,11 +392,12 @@ export function registerSuperworkMcpTools(server: McpServer): void {
       title: "搜索项目文档",
       description: "以关键词和语义检索项目文档及计划；范围可筛选，返回有限摘录。源码正文按需读取，搜索不请求 GitHub。",
       inputSchema: z.object({
-        projectKey: z.string().min(1).describe("项目目录 ID，例如 019-superwork"),
+        projectKey: z.string().min(1).describe("项目目录 ID，例如 B01-Superwork"),
         query: z.string().trim().min(1).max(500).describe("中文或英文自然语言、实体 ID、方法名或源码路径，最多 500 字符"),
         types: z.array(z.enum(projectSearchTypes)).max(projectSearchTypes.length).optional().describe("可选实体类型过滤"),
         scope: projectSearchScopeSchema.optional().describe("可选的 Environment 或 Domain 范围"),
         planScope: z.enum(["all", "roadmap", "current", "published"]).optional().describe("计划范围；published 只查本地已有 Tag Roadmap 快照"),
+        offset: offsetSchema,
         limit: z.number().int().min(1).max(20).default(8).describe("返回条数，默认 8，最多 20"),
       }).strict(),
     },

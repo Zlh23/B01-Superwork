@@ -10,7 +10,7 @@ const uiDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../
 const projectRoot = path.dirname(uiDir);
 const backendDir = path.join(projectRoot, "Backend");
 nextEnv.loadEnvConfig(backendDir);
-const projectName = process.env.SUPERWORK_PROJECT || "019-superwork";
+const projectName = process.env.SUPERWORK_PROJECT || "B01-Superwork";
 const nextCli = path.join(uiDir, "node_modules", "next", "dist", "bin", "next");
 const electronCli = path.join(uiDir, "node_modules", "electron", "cli.js");
 const backendPort = Number(process.env.BACKEND_PORT || "9666");
@@ -21,7 +21,7 @@ const requestedUiUrl = process.env.SUPERWORK_UI_URL || `http://127.0.0.1:${defau
 const uiUrl = normalizeUiUrl(requestedUiUrl, defaultUiPort);
 const uiPort = Number(process.env.UI_PORT || uiUrl.port || defaultUiPort);
 const serviceEnv = { ...process.env };
-serviceEnv.SUPERWORK_PROJECTS_ROOT ||= path.dirname(projectRoot);
+serviceEnv.SUPERWORK_PROJECTS_ROOT ||= path.resolve(projectRoot, "../..");
 serviceEnv.SUPERWORK_TEST_RESULTS_ROOT ||= path.join(uiDir, "test-results");
 serviceEnv.BACKEND_PORT = String(backendPort);
 serviceEnv.SUPERWORK_BACKEND_URL ||= backendUrl;
@@ -72,7 +72,7 @@ async function backendIsReady() {
   try {
     const response = await fetch(new URL("/health", backendUrl), { signal: AbortSignal.timeout(500) });
     const body = await response.json();
-    return response.ok && body.service === "019-superwork-backend" && body.status === "ready";
+    return response.ok && body.service === "b01-superwork-backend" && body.status === "ready";
   } catch {
     return false;
   }
@@ -211,7 +211,7 @@ try {
   console.error(`[desktop] 启动失败：${message}`);
   if (process.platform === "linux") {
     try {
-      const notifier = spawn("notify-send", ["-u", "critical", "019 Superwork 启动失败", `${error.message}\n日志：${process.env.XDG_STATE_HOME || path.join(process.env.HOME || "~", ".local/state")}/019-superwork/desktop.log`], { stdio: "ignore", detached: true });
+      const notifier = spawn("notify-send", ["-u", "critical", "B01 Superwork 启动失败", `${error.message}\n日志：${process.env.XDG_STATE_HOME || path.join(process.env.HOME || "~", ".local/state")}/B01-Superwork/desktop.log`], { stdio: "ignore", detached: true });
       notifier.unref();
     } catch {
       // Persistent launcher logs remain available if desktop notifications are unavailable.

@@ -1,6 +1,7 @@
 @import "tailwindcss";
 
 :root {
+  color-scheme: dark;
   --background: #18181b;
   --foreground: #f4f4f5;
   /* Canonical frontend palette. Keep role colors here; components consume tokens. */

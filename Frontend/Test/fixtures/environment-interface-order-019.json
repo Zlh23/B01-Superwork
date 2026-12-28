@@ -114,7 +114,7 @@
       "interfaceId": "project-validation-test-runs",
       "definitionDomainId": "project-validation",
       "title": "项目测试控制与查询 MCP",
-      "name": "run_project_tests / read_current_project_test_status / list_project_test_runs / read_project_test_run / resolve_test_review"
+      "name": "run_project_tests / query_test_results / resolve_test_review"
     },
     {
       "interfaceId": "project-data-runtime-services",
@@ -169,7 +169,7 @@
       "id": "project-validation-test-runs:project-agent",
       "interfaceId": "project-validation-test-runs",
       "title": "项目测试控制与查询 MCP",
-      "name": "项目测试控制与查询 MCP: run_project_tests / read_current_project_test_status / list_project_test_runs / read_project_test_run / resolve_test_review",
+      "name": "项目测试控制与查询 MCP: run_project_tests / query_test_results / resolve_test_review",
       "callerDomainId": "project-agent",
       "definitionDomainId": "project-validation"
     },

@@ -5,6 +5,21 @@ import path from "node:path";
 import test from "node:test";
 import { loadSuperworkProject, readProjectSource } from "../../../Backend/src/ProjectData/localWorkspaceData.ts";
 import { createTestSnakeProject } from "../support/test-snake-project.mjs";
+import { parsePrivateProjectRegistry } from "../../../Backend/src/ProjectData/privateProjectRegistry.ts";
+
+test("私有登记仅接受安全仓库引用和最多两层分组", () => {
+  const registry = parsePrivateProjectRegistry({ schemaVersion: 1, projects: [{
+    id: "group/Test-Snake", name: "Test Snake", folders: ["group"],
+    repository: { owner: "Zlh23", name: "test-snake" }, branch: "main", superworkPath: ".Superwork",
+  }] });
+  assert.equal(registry.projects[0].repository.name, "test-snake");
+  assert.throws(() => parsePrivateProjectRegistry({ schemaVersion: 1, projects: [{
+    id: "x", name: "x", folders: ["a", "b", "c"], repository: { owner: "z", name: "x" }, branch: "main", superworkPath: ".Superwork",
+  }] }), /最多两层/u);
+  assert.throws(() => parsePrivateProjectRegistry({ schemaVersion: 1, projects: [{
+    id: "x", name: "x", folders: [], repository: { owner: "z", name: "x" }, branch: "../main", superworkPath: ".Superwork",
+  }] }), /branch 无效/u);
+});
 
 async function copyTestProject() {
   const root = await mkdtemp(path.join(os.tmpdir(), "test-snake-data-"));
@@ -65,6 +80,36 @@ test("Environment 按归属加载多个独立部署配置并拒绝旧 dependenci
   environment.dependencies = [];
   await writeFile(environmentPath, JSON.stringify(environment));
   await assert.rejects(loadSuperworkProject({ root, projectName: "Test Snake" }), /不再接受 dependencies/u);
+});
+
+test("Environment 和 Domain 可以声明实际源码目录并拒绝越界路径", async t => {
+  const root = await copyTestProject();
+  t.after(() => rm(root, { recursive: true, force: true }));
+  const projectPath = path.join(root, ".Superwork/project.json");
+  const environmentPath = path.join(root, ".Superwork/environments/frontend.json");
+  const domainPath = path.join(root, ".Superwork/domains/snake-game-ui.json");
+  const project = JSON.parse(await readFile(projectPath, "utf8"));
+  const environment = JSON.parse(await readFile(environmentPath, "utf8"));
+  const domain = JSON.parse(await readFile(domainPath, "utf8"));
+  project.projectGraph.environments.find(item => item.id === "frontend").name = "UI Runtime";
+  environment.name = "UI Runtime";
+  environment.sourceDirectory = "Frontend";
+  domain.sourceDirectory = "Frontend/src/SnakeGameUI";
+  await writeFile(projectPath, JSON.stringify(project));
+  await writeFile(environmentPath, JSON.stringify(environment));
+  await writeFile(domainPath, JSON.stringify(domain));
+
+  const snapshot = await loadSuperworkProject({ root, projectName: "Test Snake" });
+  const loadedEnvironment = snapshot.environments.find(item => item.id === "frontend");
+  const loadedDomain = loadedEnvironment.domains.find(item => item.id === "snake-game-ui");
+  assert.equal(loadedEnvironment.sourceDirectory, "Frontend");
+  assert.equal(loadedDomain.sourceDirectory, "Frontend/src/SnakeGameUI");
+  assert.ok(loadedDomain.sourceInventory.some(item => item.path === "Frontend/src/SnakeGameUI/app.js"));
+  assert.ok(!snapshot.rootWarnings.some(warning => warning.includes("UI Runtime") || warning.includes("SnakeGameUI")));
+
+  domain.sourceDirectory = "../outside";
+  await writeFile(domainPath, JSON.stringify(domain));
+  await assert.rejects(loadSuperworkProject({ root, projectName: "Test Snake" }), /sourceDirectory 必须是项目内的正斜杠相对目录/u);
 });
 
 test("外部 Interface 可拥有测试目录并按外部 Environment 校验归属", async t => {

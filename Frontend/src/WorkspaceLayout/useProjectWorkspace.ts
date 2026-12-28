@@ -1,5 +1,6 @@
 "use client";
 
+import { orpc } from "../orpc/client";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { LocalProjectOption, SuperworkProjectData } from "../../../Backend/src/ProjectData/localWorkspaceContract";
 import type { ProjectDataArea } from "../../../Backend/src/ProjectData/projectEventHub";
@@ -22,6 +23,20 @@ function validateProjectList(data: unknown): data is { projects: LocalProjectOpt
 
 function isLocalDataUnavailableError(error: string) {
   return /本地项目数据|fetch failed|failed to fetch|ECONNREFUSED|ECONNRESET/i.test(error);
+}
+
+function waitForEventStreamRetry(signal: AbortSignal, attempt: number) {
+  const delay = Math.min(8_000, 500 * 2 ** Math.min(attempt, 4));
+  return new Promise<void>(resolve => {
+    if (signal.aborted) { resolve(); return; }
+    const finish = () => {
+      window.clearTimeout(timer);
+      signal.removeEventListener("abort", finish);
+      resolve();
+    };
+    const timer = window.setTimeout(finish, delay);
+    signal.addEventListener("abort", finish, { once: true });
+  });
 }
 
 export function useProjectWorkspace(initialProjects: LocalProjectOption[], initialListError = "") {
@@ -49,9 +64,7 @@ export function useProjectWorkspace(initialProjects: LocalProjectOption[], initi
   const stableProjects = useMemo(() => projectListKey ? projectListKey.split("\0") : [], [projectListKey]);
 
   const loadProject = useCallback(async (name: string) => {
-    const response = await fetch(`/api/project?${new URLSearchParams({ name })}`, { cache: "no-store" });
-    const data: unknown = await response.json();
-    if (!response.ok) throw new Error(data && typeof data === "object" && "error" in data && typeof data.error === "string" ? data.error : "读取失败");
+    const data: unknown = await orpc.project.read({ name });
     if (!validateProjectResponse(data)) throw new Error("Superwork 项目数据格式无效");
     return data;
   }, []);
@@ -107,9 +120,7 @@ export function useProjectWorkspace(initialProjects: LocalProjectOption[], initi
   }, [loadProject]);
 
   const readProjectList = useCallback(async () => {
-    const response = await fetch("/api/projects", { cache: "no-store" });
-    const data: unknown = await response.json();
-    if (!response.ok) throw new Error(data && typeof data === "object" && "error" in data && typeof data.error === "string" ? data.error : "项目目录读取失败");
+    const data: unknown = await orpc.projects.list();
     if (!validateProjectList(data)) throw new Error("项目目录响应格式无效");
     return data.projects;
   }, []);
@@ -164,10 +175,10 @@ export function useProjectWorkspace(initialProjects: LocalProjectOption[], initi
   }, [error, projectRetryAttempt, refreshProjectSnapshot, selected]);
 
   useEffect(() => {
-    if (typeof EventSource === "undefined") return;
-    const stream = new EventSource("/api/project/events?catalog=1");
-    let sawSnapshot = false;
+    const controller = new AbortController();
     let closed = false;
+    let hasConnected = false;
+    let retryAttempt = 0;
     const refreshCatalogSoon = () => {
       if (catalogRefreshTimer.current !== null) window.clearTimeout(catalogRefreshTimer.current);
       catalogRefreshTimer.current = window.setTimeout(() => {
@@ -175,21 +186,32 @@ export function useProjectWorkspace(initialProjects: LocalProjectOption[], initi
         if (!closed) void refreshProjectCatalog();
       }, 100);
     };
-    const handle = (raw: Event) => {
-      let event: { type?: string; areas?: ProjectDataArea[] };
-      try { event = JSON.parse((raw as MessageEvent<string>).data); } catch { return; }
-      if (event.type === "snapshot") {
-        if (sawSnapshot) refreshCatalogSoon();
-        sawSnapshot = true;
-      } else if (event.areas?.includes("catalog")) refreshCatalogSoon();
-    };
-    stream.addEventListener("snapshot", handle);
-    stream.addEventListener("change", handle);
-    stream.onopen = () => setCatalogStreamStatus("connected");
-    stream.onerror = () => setCatalogStreamStatus("reconnecting");
+    void (async () => {
+      while (!closed && !controller.signal.aborted) {
+        try {
+          setCatalogStreamStatus(hasConnected ? "reconnecting" : "connecting");
+          const events = await orpc.events.subscribe({ catalog: true }, { signal: controller.signal });
+          for await (const event of events) {
+            if (closed) break;
+            if (event.type === "snapshot") {
+              setCatalogStreamStatus("connected");
+              if (hasConnected) refreshCatalogSoon();
+              hasConnected = true;
+              retryAttempt = 0;
+            } else if (event.type === "change" && event.areas.includes("catalog")) refreshCatalogSoon();
+          }
+        } catch {
+          if (closed || controller.signal.aborted) break;
+        }
+        if (!closed && !controller.signal.aborted) {
+          setCatalogStreamStatus("reconnecting");
+          await waitForEventStreamRetry(controller.signal, retryAttempt++);
+        }
+      }
+    })();
     return () => {
       closed = true;
-      stream.close();
+      controller.abort();
       if (catalogRefreshTimer.current !== null) window.clearTimeout(catalogRefreshTimer.current);
       catalogRefreshTimer.current = null;
     };
@@ -197,43 +219,58 @@ export function useProjectWorkspace(initialProjects: LocalProjectOption[], initi
 
   useEffect(() => {
     const name = selected;
-    if (!name || typeof EventSource === "undefined") return;
-    const stream = new EventSource(`/api/project/events?${new URLSearchParams({ name })}`);
-    let sawSnapshot = false;
+    if (!name) return;
+    const controller = new AbortController();
     let closed = false;
+    let hasConnected = false;
+    let retryAttempt = 0;
     let pendingAreas = new Set<ProjectDataArea>();
-    const handle = (raw: Event) => {
-      let event: { type?: string; project?: string; areas?: ProjectDataArea[] };
-      try { event = JSON.parse((raw as MessageEvent<string>).data); } catch { return; }
-      if (event.project !== name) return;
-      if (event.type === "snapshot") {
-        if (!sawSnapshot) { sawSnapshot = true; return; }
-        pendingAreas = new Set(["workspace", "roadmap", "tests", "catalog"]);
-      } else if (event.type === "change") {
-        for (const area of event.areas || []) pendingAreas.add(area);
-      } else return;
+    const scheduleRefresh = (areas: ProjectDataArea[]) => {
+      for (const area of areas) pendingAreas.add(area);
       if (projectRefreshTimer.current !== null) window.clearTimeout(projectRefreshTimer.current);
       projectRefreshTimer.current = window.setTimeout(() => {
         projectRefreshTimer.current = null;
         if (closed || selectedRef.current !== name) return;
-        const areas = pendingAreas;
+        const changedAreas = pendingAreas;
         pendingAreas = new Set();
-        if (areas.has("workspace")) {
+        if (changedAreas.has("workspace")) {
           setLiveRevision(current => current + 1);
           void refreshProjectSnapshot(name);
         }
-        if (areas.has("roadmap")) setRoadmapRevision(current => current + 1);
-        if (areas.has("tests")) setTestRunsRevision(current => current + 1);
-        if (areas.has("catalog")) void refreshProjectCatalog();
+        if (changedAreas.has("roadmap")) setRoadmapRevision(current => current + 1);
+        if (changedAreas.has("tests")) setTestRunsRevision(current => current + 1);
+        if (changedAreas.has("catalog")) void refreshProjectCatalog();
       }, 120);
     };
-    stream.addEventListener("snapshot", handle);
-    stream.addEventListener("change", handle);
-    stream.onopen = () => setProjectStreamStatus("connected");
-    stream.onerror = () => setProjectStreamStatus("reconnecting");
+    void (async () => {
+      while (!closed && !controller.signal.aborted) {
+        try {
+          setProjectStreamStatus(hasConnected ? "reconnecting" : "connecting");
+          const events = await orpc.events.subscribe({ project: name }, { signal: controller.signal });
+          for await (const event of events) {
+            if (closed) break;
+            if (event.project !== name || event.type === "ready") continue;
+            if (event.type === "snapshot") {
+              setProjectStreamStatus("connected");
+              if (hasConnected) scheduleRefresh(["workspace", "roadmap", "tests", "catalog"]);
+              hasConnected = true;
+              retryAttempt = 0;
+            } else if (event.type === "change") {
+              scheduleRefresh(event.areas);
+            }
+          }
+        } catch {
+          if (closed || controller.signal.aborted) break;
+        }
+        if (!closed && !controller.signal.aborted) {
+          setProjectStreamStatus("reconnecting");
+          await waitForEventStreamRetry(controller.signal, retryAttempt++);
+        }
+      }
+    })();
     return () => {
       closed = true;
-      stream.close();
+      controller.abort();
       if (projectRefreshTimer.current !== null) {
         window.clearTimeout(projectRefreshTimer.current);
         projectRefreshTimer.current = null;

@@ -4,6 +4,7 @@ import os from "node:os";
 import path from "node:path";
 import { randomUUID } from "node:crypto";
 import test from "node:test";
+import { POST } from "../../../Backend/src/http/routes/mcp/route.ts";
 import { createMcpHandler } from "mcp-handler";
 import { registerSuperworkMcpTools } from "../../../Backend/src/ProjectData/superworkMcp.ts";
 import { registerProjectValidationTestTools } from "../../../Backend/src/ProjectValidation/testMcp.ts";
@@ -35,7 +36,7 @@ async function readJsonRpc(response) {
 
 test("MCP Streamable HTTP initialize 与 tools/list 可用", async () => {
   const handler = createMcpHandler(server => { registerSuperworkMcpTools(server); registerProjectValidationTestTools(server); }, {
-    serverInfo: { name: "019-superwork-core-test", version: "0.0.0" },
+    serverInfo: { name: "B01-Superwork-core-test", version: "0.0.0" },
   });
 
   const initResponse = await mcpPost(handler, {
@@ -65,21 +66,20 @@ test("MCP Streamable HTTP initialize 与 tools/list 可用", async () => {
   assert.deepEqual(names, [
     "apply_project_patch",
     "discover_test_suites",
-    "find_project_work",
     "initialize_project_documents",
-    "list_project_test_runs",
     "list_projects",
     "query_decision_sources",
-    "read_current_project_test_status",
+    "query_tasks",
+    "query_test_results",
     "read_document_relations",
     "read_entity",
+    "read_private_project_registry",
     "read_project_map",
-    "read_project_test_run",
     "read_project_tests",
-    "read_task_context",
     "resolve_test_review",
     "run_project_tests",
     "search_project",
+    "write_private_project_registry",
   ]);
 
   const previousEmbeddingUrl = process.env.SUPERWORK_EMBEDDING_BASE_URL;
@@ -87,7 +87,7 @@ test("MCP Streamable HTTP initialize 与 tools/list 可用", async () => {
   try {
     const searchResponse = await mcpPost(handler, {
       jsonrpc: "2.0", id: 10, method: "tools/call",
-      params: { name: "search_project", arguments: { projectKey: "019-superwork", query: "search_project", types: ["operation"], limit: 3 } },
+      params: { name: "search_project", arguments: { projectKey: "B01-Superwork", query: "search_project", types: ["operation"], limit: 3 } },
     });
     const searchPayload = await readJsonRpc(searchResponse);
     assert.notEqual(searchPayload.result?.isError, true);
@@ -101,7 +101,7 @@ test("MCP Streamable HTTP initialize 与 tools/list 可用", async () => {
 
   const compactMapResponse = await mcpPost(handler, {
     jsonrpc: "2.0", id: 5, method: "tools/call",
-    params: { name: "read_project_map", arguments: { projectKey: "019-superwork" } },
+    params: { name: "read_project_map", arguments: { projectKey: "B01-Superwork" } },
   });
   const compactMap = JSON.parse((await readJsonRpc(compactMapResponse)).result.content[0].text);
   assert.equal("graph" in compactMap, false);
@@ -110,7 +110,7 @@ test("MCP Streamable HTTP initialize 与 tools/list 可用", async () => {
 
   const scopedMapResponse = await mcpPost(handler, {
     jsonrpc: "2.0", id: 6, method: "tools/call",
-    params: { name: "read_project_map", arguments: { projectKey: "019-superwork", scope: { kind: "domain", id: "project-data" } } },
+    params: { name: "read_project_map", arguments: { projectKey: "B01-Superwork", scope: { kind: "domain", id: "project-data" } } },
   });
   const scopedMap = JSON.parse((await readJsonRpc(scopedMapResponse)).result.content[0].text);
   assert.deepEqual(scopedMap.environments.map(environment => environment.domains.map(domain => domain.id)), [["project-data"]]);
@@ -118,7 +118,7 @@ test("MCP Streamable HTTP initialize 与 tools/list 可用", async () => {
 
   const graphMapResponse = await mcpPost(handler, {
     jsonrpc: "2.0", id: 7, method: "tools/call",
-    params: { name: "read_project_map", arguments: { projectKey: "019-superwork", includeGraph: true } },
+    params: { name: "read_project_map", arguments: { projectKey: "B01-Superwork", includeGraph: true } },
   });
   const graphMap = JSON.parse((await readJsonRpc(graphMapResponse)).result.content[0].text);
   assert.ok(Array.isArray(graphMap.graph.interfaces));
@@ -127,7 +127,7 @@ test("MCP Streamable HTTP initialize 与 tools/list 可用", async () => {
     jsonrpc: "2.0",
     id: 8,
     method: "tools/call",
-    params: { name: "list_project_test_runs", arguments: { projectKey: "019-superwork", limit: 1 } },
+    params: { name: "query_test_results", arguments: { mode: "list", projectKey: "B01-Superwork", limit: 1 } },
   });
   assert.equal(reportResponse.status, 200);
   const reportPayload = await readJsonRpc(reportResponse);
@@ -140,7 +140,7 @@ test("MCP Streamable HTTP initialize 与 tools/list 可用", async () => {
     jsonrpc: "2.0",
     id: 9,
     method: "tools/call",
-    params: { name: "run_project_tests", arguments: { projectKey: "019-superwork", target: { kind: "interface", id: "missing-interface" } } },
+    params: { name: "run_project_tests", arguments: { projectKey: "B01-Superwork", target: { kind: "interface", id: "missing-interface" } } },
   });
   const invalidTargetPayload = await readJsonRpc(invalidTargetResponse);
   assert.equal(invalidTargetPayload.result?.isError, true);
@@ -149,8 +149,8 @@ test("MCP Streamable HTTP initialize 与 tools/list 可用", async () => {
 
 test("MCP 拒绝越界和绝对测试路径并保持原文档不变", async t => {
   const projectsRoot = await mkdtemp(path.join(os.tmpdir(), "superwork-test-catalog-paths-"));
-  const projectKey = "019-superwork";
-  const destination = path.join(projectsRoot, projectKey);
+  const projectKey = "B01-Superwork";
+  const destination = path.join(projectsRoot, "B", projectKey);
   const sourceRoot = path.resolve(process.cwd(), "..");
   const previousRoot = process.env.SUPERWORK_PROJECTS_ROOT;
   t.after(async () => {
@@ -171,7 +171,7 @@ test("MCP 拒绝越界和绝对测试路径并保持原文档不变", async t =>
   const originalText = await readFile(projectDocumentPath, "utf8");
   const originalCatalog = JSON.parse(originalText).testCatalog;
   const fullCatalogRead = (await readJsonRpc(await mcpPost(createMcpHandler(server => { registerSuperworkMcpTools(server); }, {
-    serverInfo: { name: "019-superwork-test-entity-read", version: "0.0.0" },
+    serverInfo: { name: "B01-Superwork-test-entity-read", version: "0.0.0" },
   }), {
     jsonrpc: "2.0", id: 39, method: "tools/call",
     params: { name: "read_project_map", arguments: { projectKey, includeTestCatalog: true } },
@@ -179,7 +179,7 @@ test("MCP 拒绝越界和绝对测试路径并保持原文档不变", async t =>
   assert.equal(fullCatalogRead.isError, false);
   assert.deepEqual(JSON.parse(fullCatalogRead.content[0].text).testCatalog, originalCatalog);
   const handler = createMcpHandler(server => { registerSuperworkMcpTools(server); registerProjectValidationTestTools(server); }, {
-    serverInfo: { name: "019-superwork-catalog-path-test", version: "0.0.0" },
+    serverInfo: { name: "B01-Superwork-catalog-path-test", version: "0.0.0" },
   });
   const callPatch = async (id, catalog) => {
     const response = await mcpPost(handler, {
@@ -240,7 +240,7 @@ test("无 ProjectValidation Domain 的项目可通过 MCP 登记、读取和查�
     { op: "replace_test_catalog", testCatalog: catalog },
   ] });
   assert.equal(patchResult.isError, false);
-  const statusResult = await call(2, "read_current_project_test_status", { projectKey });
+  const statusResult = await call(2, "query_test_results", { projectKey });
   const status = JSON.parse(statusResult.content[0].text);
   assert.equal(status.state, "untested");
   assert.deepEqual(status.summary, { total: 1, passed: 0, failed: 0, review: 0, untested: 1 });
@@ -250,9 +250,24 @@ test("无 ProjectValidation Domain 的项目可通过 MCP 登记、读取和查�
   const result = JSON.parse(runResult.content[0].text);
   assert.equal(result.summary.passed, 1);
   assert.deepEqual(result.exceptions, []);
-  const completed = JSON.parse((await call(4, "read_current_project_test_status", { projectKey })).content[0].text);
+  const completed = JSON.parse((await call(4, "query_test_results", { projectKey })).content[0].text);
   assert.equal(completed.summary.passed, 1);
-  assert.equal(completed.cases[0].state, "passed");
+  assert.deepEqual(completed.cases, []);
+  assert.deepEqual(completed.runIds, [result.runId]);
+  const query = async args => {
+    const response = await call(5, "query_test_results", { projectKey, ...args });
+    assert.equal(response.isError, false, JSON.stringify(response));
+    return JSON.parse(response.content[0].text);
+  };
+  assert.equal((await query({ includePassed: true })).cases[0].latestRunId, result.runId);
+  assert.deepEqual((await query({ mode: "list", offset: 99 })).runs, []);
+  const detail = await query({ mode: "run", runId: result.runId, testId: "project-check", includeRaw: true, limit: 1 });
+  assert.ok(detail.cases[0].events.length <= 1);
+  assert.ok((await call(6, "query_test_results", { projectKey, mode: "run", runId: result.runId, testId: "missing" })).isError);
+  await call(7, "run_project_tests", { projectKey, selection: "all" });
+  const first = await query({ mode: "list", limit: 1 });
+  assert.equal(first.nextOffset, 1);
+  assert.equal((await query({ mode: "list", offset: 1 })).runs[0].runId, result.runId);
 });
 
 test("MCP 路由护栏在跨源时先于 handler 拒绝", async () => {
@@ -261,4 +276,22 @@ test("MCP 路由护栏在跨源时先于 handler 拒绝", async () => {
     headers: { host: "127.0.0.1:9664", origin: "https://attacker.test" },
   }));
   assert.equal(blocked?.status, 403);
+});
+
+test("MCP selectors reject ambiguity and arbitrary writes before dispatch", async () => {
+  for (const [name, args] of [
+    ["query_tasks", { query: "x", taskId: "y" }], ["query_tasks", { query: "x", milestoneId: "y" }],
+    ["query_tasks", { evidenceLimit: 1 }], ["query_tasks", { include: ["tests"] }],
+    ["read_entity", { target: { kind: "project", id: "project" }, workflowIds: ["x"], includeFull: true }],
+    ["read_roadmap", { milestoneId: "x", includeFull: true }],
+    ["read_versions", { tag: "x", currentTag: "y" }], ["read_versions", { tag: "x", refresh: true }],
+    ["update_roadmap", { changes: [] }], ["update_roadmap", { changes: [{ op: "replace", path: "", value: {} }] }],
+    ["update_roadmap", { changes: [{ op: "update_plan", fields: { tasks: [] } }] }],
+    ["query_test_results", { mode: "run" }], ["query_test_results", { mode: "list", target: { kind: "project" } }],
+    ["query_test_results", { mode: "current", testId: "x" }],
+  ]) {
+    const rpc = await readJsonRpc(await mcpPost(POST, { jsonrpc: "2.0", id: 1, method: "tools/call",
+      params: { name, arguments: { projectKey: "fixture", ...args } } }));
+    assert.ok(rpc.result?.isError || rpc.error, JSON.stringify({ name, args, rpc }));
+  }
 });

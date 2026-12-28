@@ -1,8 +1,8 @@
 {
   "schemaVersion": 8,
-  "id": "019-superwork",
-  "name": "019 Superwork",
-  "startupInstructionsMarkdown": "首次使用时分别安装两套依赖：`npm --prefix Backend install` 与 `npm --prefix Frontend install`。在仓库根目录运行 `npm --prefix Frontend run dev`，启动协调器会先启动或复用 Backend（`127.0.0.1:9666`），再启动 Next.js Frontend（`127.0.0.1:9664`）；打开 http://127.0.0.1:9664。桌面入口使用 `npm --prefix Frontend run desktop:dev`，同样会启动或复用 Backend，然后打开 Electron 窗口。需要独立运行时，可执行 `npm --prefix Backend run dev`，再执行 `npm --prefix Frontend run dev`。Backend 持有 `Backend/.env.local`，负责项目文档读取、MCP 文档更新、校验、搜索、测试执行与本机 API；Frontend 通过同源路由代理向 Backend 发 HTTP 请求。外部 Agent 通过本机 Streamable HTTP MCP 端点 `http://127.0.0.1:9664/api/mcp` 读取与更新项目 Roadmap、任务和其他文档，不由本项目启动任务 Agent 或 Codex CLI。质量检查：`npm --prefix Backend run typecheck`、`npm --prefix Frontend run typecheck`、`npm --prefix Frontend run lint`、`npm --prefix Frontend test`。完整项目测试要求 Frontend 与 Backend 均在线，以便检查 HTTP 边界并上报结果。项目文档只通过本机 Streamable HTTP MCP 更新。",
+  "id": "B01-Superwork",
+  "name": "B01 Superwork",
+  "startupInstructionsMarkdown": "本工作区公共项目统一位于 A/。A01 DevConsole：A/A01-DevConsole；A02 FileKit：A/A02-FileKit；A03 WorkspaceUI：A/A03-WorkspaceUI；A04 Algorithm：A/A04-Algorithm。B01 Superwork 位于 B/B01-Superwork。SUPERWORK_PROJECTS_ROOT 指向包含 A 与 B 的工作区根目录，项目键保持目录名。",
   "environmentIds": [
     "frontend",
     "backend",
@@ -67,7 +67,7 @@
         "definitionDomainId": "project-data",
         "callers": [
           {
-            "externalEnvironmentId": "external-agent"
+            "domainId": "agent-skills"
           }
         ]
       },
@@ -86,7 +86,7 @@
         "definitionDomainId": "project-validation",
         "callers": [
           {
-            "externalEnvironmentId": "external-agent"
+            "domainId": "agent-skills"
           }
         ]
       },
@@ -198,7 +198,7 @@
                 "output": "Document JSON | null",
                 "description": "按提交 ID 读取项目、Environment 或 Domain 文档，用于文档比较。",
                 "inputExample": "GET https://raw.githubusercontent.com/owner/repo/<commit>/.Superwork/project.json",
-                "outputExample": "{ \"id\": \"019-superwork\", \"environmentIds\": [\"frontend\", \"backend\"] }"
+                "outputExample": "{ \"id\": \"B01-Superwork\", \"environmentIds\": [\"frontend\", \"backend\"] }"
               }
             ],
             "scope": "external",
@@ -273,13 +273,8 @@
         "interfaces": []
       },
       {
-        "id": "external-agent",
-        "name": "外部 Agent",
-        "interfaces": []
-      },
-      {
-        "id": "021-fae",
-        "name": "021 FAE",
+        "id": "a04-algorithm",
+        "name": "A04 Algorithm",
         "interfaces": [
           {
             "id": "free-port-graph-canvas",
@@ -381,18 +376,24 @@
                 "domainId": "project-data"
               }
             ]
-          },
+          }
+        ]
+      },
+      {
+        "id": "a03-workspace-ui",
+        "name": "A03 WorkspaceUI",
+        "interfaces": [
           {
             "id": "select-menu",
             "title": "选择菜单",
             "subtitle": "React · accessible menu and selection",
-            "descriptionMarkdown": "## 描述\n提供受控或非受控的可访问下拉菜单，支持键盘操作、Portal 弹层定位和自定义选项呈现。项目列表与选择语义由 ProjectExplorer 提供。\n\n## 输入\noptions、value、placeholder、ariaLabel、定位参数、选项渲染函数与 onValueChange。\n\n## 输出\n带焦点与键盘行为的菜单；选择后通过 onValueChange 返回 option.value。\n\n## 输入示例\n```ts\n<SelectMenu options={projects} value={selected} ariaLabel=\"项目\" onValueChange={onSelect} />\n```\n\n## 输出示例\n```ts\nonValueChange(\"019-superwork\")\n```",
+            "descriptionMarkdown": "## 描述\n提供受控或非受控的可访问下拉菜单，支持键盘操作、Portal 弹层定位和自定义选项呈现。项目列表与选择语义由 ProjectExplorer 提供。\n\n## 输入\noptions、value、placeholder、ariaLabel、定位参数、选项渲染函数与 onValueChange。\n\n## 输出\n带焦点与键盘行为的菜单；选择后通过 onValueChange 返回 option.value。\n\n## 输入示例\n```ts\n<SelectMenu options={projects} value={selected} ariaLabel=\"项目\" onValueChange={onSelect} />\n```\n\n## 输出示例\n```ts\nonValueChange(\"B01-Superwork\")\n```",
             "parsedContract": {
               "input": "options、value、placeholder、ariaLabel、定位参数、选项渲染函数与 onValueChange。",
               "output": "带焦点与键盘行为的菜单；选择后通过 onValueChange 返回 option.value。",
               "description": "提供受控或非受控的可访问下拉菜单，支持键盘操作、Portal 弹层定位和自定义选项呈现。项目列表与选择语义由 ProjectExplorer 提供。",
               "inputExample": "```ts\n<SelectMenu options={projects} value={selected} ariaLabel=\"项目\" onValueChange={onSelect} />\n```",
-              "outputExample": "```ts\nonValueChange(\"019-superwork\")\n```",
+              "outputExample": "```ts\nonValueChange(\"B01-Superwork\")\n```",
               "issues": []
             },
             "operations": [
@@ -402,7 +403,7 @@
                 "output": "可访问下拉菜单；选择回调返回 option.value",
                 "description": "提供 Portal 菜单、焦点管理、键盘选择及视口边界定位。",
                 "inputExample": "<SelectMenu options={projects} value={selected} ariaLabel=\"项目\" onValueChange={onSelect} />",
-                "outputExample": "onValueChange(\"019-superwork\")"
+                "outputExample": "onValueChange(\"B01-Superwork\")"
               }
             ],
             "scope": "external",
@@ -416,11 +417,11 @@
             "id": "scroll-fade-viewport",
             "title": "滚动视口",
             "subtitle": "React · scroll viewport with edge state",
-            "descriptionMarkdown": "## 描述\n提供可滚动视口，并按滚动位置、内容溢出和尺寸变化更新顶部/底部渐隐状态。WorkspaceLayout 通过适配层保留 019 的布局与渐隐配色。\n\n## 输入\nchildren、viewportClassName、contentClassName、edge 样式类、滚动属性和 onScroll。\n\n## 输出\n可滚动视口 DOM；overflow 时设置 data-edge-top/data-edge-bottom，滚动时触发 onScroll。\n\n## 输入示例\n```ts\n<ScrollFadeViewport className=\"task-list\" onScroll={handleScroll}>{items}</ScrollFadeViewport>\n```\n\n## 输出示例\n```ts\nviewport.dataset.edgeBottom = \"true\"\n```",
+            "descriptionMarkdown": "## 描述\n提供可滚动视口，并按滚动位置、内容溢出和尺寸变化更新顶部/底部渐隐状态。WorkspaceLayout 通过适配层保留 B01 的布局与渐隐配色。\n\n## 输入\nchildren、viewportClassName、contentClassName、edge 样式类、滚动属性和 onScroll。\n\n## 输出\n可滚动视口 DOM；overflow 时设置 data-edge-top/data-edge-bottom，滚动时触发 onScroll。\n\n## 输入示例\n```ts\n<ScrollFadeViewport className=\"task-list\" onScroll={handleScroll}>{items}</ScrollFadeViewport>\n```\n\n## 输出示例\n```ts\nviewport.dataset.edgeBottom = \"true\"\n```",
             "parsedContract": {
               "input": "children、viewportClassName、contentClassName、edge 样式类、滚动属性和 onScroll。",
               "output": "可滚动视口 DOM；overflow 时设置 data-edge-top/data-edge-bottom，滚动时触发 onScroll。",
-              "description": "提供可滚动视口，并按滚动位置、内容溢出和尺寸变化更新顶部/底部渐隐状态。WorkspaceLayout 通过适配层保留 019 的布局与渐隐配色。",
+              "description": "提供可滚动视口，并按滚动位置、内容溢出和尺寸变化更新顶部/底部渐隐状态。WorkspaceLayout 通过适配层保留 B01 的布局与渐隐配色。",
               "inputExample": "```ts\n<ScrollFadeViewport className=\"task-list\" onScroll={handleScroll}>{items}</ScrollFadeViewport>\n```",
               "outputExample": "```ts\nviewport.dataset.edgeBottom = \"true\"\n```",
               "issues": []
@@ -445,15 +446,26 @@
           {
             "id": "transparent-scrollbars",
             "title": "滚动条样式",
-            "subtitle": "CSS · @021/frontend-engine-ui/transparent-scrollbars.css",
-            "descriptionMarkdown": "## 描述\nFAE 包公开的可选全局滚动条样式入口。滚动槽和角落背景透明；滑块保持可见，并在悬停/拖动时增强对比。\n\n## 输入\n在宿主应用根入口导入 `@021/frontend-engine-ui/transparent-scrollbars.css`。\n\n## 输出\n对浏览器原生滚动条应用透明轨道、低对比滑块和交互态样式；不更改 overflow、滚动位置、拖动、触控或键盘行为。",
+            "subtitle": "CSS · @a03/workspace-ui/transparent-scrollbars.css",
+            "descriptionMarkdown": "## 描述\nA03 包公开的可选全局滚动条样式入口。滚动槽和角落背景透明；滑块保持可见，并在悬停/拖动时增强对比。\n\n## 输入\n在宿主应用根入口导入 `@a03/workspace-ui/transparent-scrollbars.css`。\n\n## 输出\n对浏览器原生滚动条应用透明轨道、低对比滑块和交互态样式；不更改 overflow、滚动位置、拖动、触控或键盘行为。",
+            "parsedContract": {
+              "input": "在宿主应用根入口导入 `@a03/workspace-ui/transparent-scrollbars.css`。",
+              "output": "对浏览器原生滚动条应用透明轨道、低对比滑块和交互态样式；不更改 overflow、滚动位置、拖动、触控或键盘行为。",
+              "description": "A03 包公开的可选全局滚动条样式入口。滚动槽和角落背景透明；滑块保持可见，并在悬停/拖动时增强对比。",
+              "inputExample": "",
+              "outputExample": "",
+              "issues": [
+                "缺少「输入示例」区块",
+                "缺少「输出示例」区块"
+              ]
+            },
             "operations": [
               {
                 "name": "transparent-scrollbars.css",
-                "input": "宿主根样式入口导入 FAE CSS 子路径。",
+                "input": "宿主根样式入口导入 A03 CSS 子路径。",
                 "output": "原生滚动区域使用透明滚动槽与可见滑块。",
                 "description": "按需启用的全局视觉样式，不引入自绘滚动轨道或 JavaScript 滚动逻辑。",
-                "inputExample": "import \"@021/frontend-engine-ui/transparent-scrollbars.css\";",
+                "inputExample": "import \"@a03/workspace-ui/transparent-scrollbars.css\";",
                 "outputExample": "滚动槽背景透明；滑块在 hover/active 时增强对比。"
               }
             ],
@@ -463,22 +475,156 @@
                 "domainId": "workspace-layout"
               }
             ]
+          },
+          {
+            "id": "workspace-ui",
+            "title": "工作台组件",
+            "subtitle": "React · @a03/workspace-ui",
+            "descriptionMarkdown": "## 描述\n呈现工作区分栏、标签页、详情、按钮与折叠控件。\n\n## 输入\n布局树、业务内容、交互回调。\n\n## 输出\n可交互的 React 组件。",
+            "parsedContract": {
+              "input": "布局树、业务内容、交互回调。",
+              "output": "可交互的 React 组件。",
+              "description": "呈现工作区分栏、标签页、详情、按钮与折叠控件。",
+              "inputExample": "",
+              "outputExample": "",
+              "issues": [
+                "缺少「输入示例」区块",
+                "缺少「输出示例」区块"
+              ]
+            },
+            "operations": [
+              {
+                "name": "WorkspaceLayoutTree",
+                "input": "布局树、业务内容、交互回调。",
+                "output": "可交互的 React 组件。",
+                "description": "呈现工作区分栏、标签页、详情、按钮与折叠控件。",
+                "inputExample": "definition={layout} renderRegion={renderRegion}",
+                "outputExample": "嵌套区域和分隔条"
+              },
+              {
+                "name": "Tabs",
+                "input": "布局树、业务内容、交互回调。",
+                "output": "可交互的 React 组件。",
+                "description": "呈现工作区分栏、标签页、详情、按钮与折叠控件。",
+                "inputExample": "items={items} ariaLabel=\"文档\"",
+                "outputExample": "文档标签组"
+              },
+              {
+                "name": "DetailPanel",
+                "input": "布局树、业务内容、交互回调。",
+                "output": "可交互的 React 组件。",
+                "description": "呈现工作区分栏、标签页、详情、按钮与折叠控件。",
+                "inputExample": "title=\"详情\" children={details}",
+                "outputExample": "标题和文档详情"
+              },
+              {
+                "name": "Disclosure",
+                "input": "布局树、业务内容、交互回调。",
+                "output": "可交互的 React 组件。",
+                "description": "呈现工作区分栏、标签页、详情、按钮与折叠控件。",
+                "inputExample": "title=\"属性\" children={fields}",
+                "outputExample": "可展开的属性列表"
+              },
+              {
+                "name": "ActionButton",
+                "input": "布局树、业务内容、交互回调。",
+                "output": "可交互的 React 组件。",
+                "description": "呈现工作区分栏、标签页、详情、按钮与折叠控件。",
+                "inputExample": "children=\"保存\" onClick={save}",
+                "outputExample": "保存按钮"
+              },
+              {
+                "name": "SelectableCard",
+                "input": "布局树、业务内容、交互回调。",
+                "output": "可交互的 React 组件。",
+                "description": "呈现工作区分栏、标签页、详情、按钮与折叠控件。",
+                "inputExample": "title=\"项目\" selected={true}",
+                "outputExample": "已选中项目卡片"
+              }
+            ],
+            "scope": "external",
+            "callers": [
+              {
+                "domainId": "workspace-layout"
+              },
+              {
+                "domainId": "project-explorer"
+              },
+              {
+                "domainId": "project-test-view"
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "id": "a02-filekit",
+        "name": "A02 FileKit",
+        "interfaces": [
+          {
+            "id": "filekit-batch",
+            "title": "批量文件",
+            "subtitle": "Node.js · @a02/filekit",
+            "descriptionMarkdown": "## 描述\n限定根目录，暂存并提交文档文件，发生错误时逆序恢复并报告失败路径。\n\n## 输入\n根目录、相对路径、序列化内容或删除标志。\n\n## 输出\n受限路径、暂存项或批量提交结果。",
+            "parsedContract": {
+              "input": "根目录、相对路径、序列化内容或删除标志。",
+              "output": "受限路径、暂存项或批量提交结果。",
+              "description": "限定根目录，暂存并提交文档文件，发生错误时逆序恢复并报告失败路径。",
+              "inputExample": "",
+              "outputExample": "",
+              "issues": [
+                "缺少「输入示例」区块",
+                "缺少「输出示例」区块"
+              ]
+            },
+            "operations": [
+              {
+                "name": "resolveInside",
+                "input": "根目录、相对路径、序列化内容或删除标志。",
+                "output": "受限路径、暂存项或批量提交结果。",
+                "description": "限定根目录，暂存并提交文档文件，发生错误时逆序恢复并报告失败路径。",
+                "inputExample": "\"/workspace/.Superwork\", \"project.json\"",
+                "outputExample": "/workspace/.Superwork/project.json"
+              },
+              {
+                "name": "stage",
+                "input": "根目录、相对路径、序列化内容或删除标志。",
+                "output": "受限路径、暂存项或批量提交结果。",
+                "description": "限定根目录，暂存并提交文档文件，发生错误时逆序恢复并报告失败路径。",
+                "inputExample": "target, serializedDocument",
+                "outputExample": "含 target、temp 和原始字节的暂存项"
+              },
+              {
+                "name": "commit",
+                "input": "根目录、相对路径、序列化内容或删除标志。",
+                "output": "受限路径、暂存项或批量提交结果。",
+                "description": "限定根目录，暂存并提交文档文件，发生错误时逆序恢复并报告失败路径。",
+                "inputExample": "[stagedProject, stagedDomain]",
+                "outputExample": "成功时 Promise<void> 完成，失败时抛出 BatchError"
+              }
+            ],
+            "scope": "external",
+            "callers": [
+              {
+                "domainId": "project-data"
+              }
+            ]
           }
         ]
       }
     ]
   },
-  "purposeMarkdown": "019 Superwork 是人和外部 Agent 共同维护项目记录与验证证据的工作台。Roadmap、里程碑、任务目标、决策、验收标准和验收证据保存在项目文档中；外部 Agent 通过 Superwork MCP 读取并更新这些记录，工作台负责呈现当前状态、项目结构和测试结果。",
+  "purposeMarkdown": "B01 Superwork 是人和外部 Agent 共同维护项目记录与验证证据的工作台。Roadmap、里程碑、任务目标、决策、验收标准和验收证据保存在项目文档中；外部 Agent 通过 Superwork MCP 读取并更新这些记录，工作台负责呈现当前状态、项目结构和测试结果。",
   "workflows": [
     {
       "id": "install-and-connect",
       "title": "安装、启动与连接",
-      "descriptionMarkdown": "## 适用场景\n第一次运行项目、换机器部署，或让 Agent 接入本机项目记录时，按此流程完成运行环境、服务和 MCP 连接。\n\n## 人员启动\n1. 在仓库根目录确认 Node.js 20.9 或更新版本，并确认当前目录是 019-superwork。\n2. 首次安装依赖：npm ci --prefix Backend；npm ci --prefix Frontend。\n3. 运行 npm --prefix Frontend run dev。Frontend 协调器启动或复用 Backend（127.0.0.1:9666），随后启动网页（127.0.0.1:9664）。\n4. 打开 http://127.0.0.1:9664，确认项目列表与工作台加载。桌面窗口使用 npm --prefix Frontend run desktop:dev。\n5. 如需独立启动，先 npm --prefix Backend run dev，再 npm --prefix Frontend run dev；避免启动多个占用同端口的实例。\n\n## Agent 接入\n1. 保持两个服务运行。\n2. 在 Codex 中执行 codex mcp add 019-superwork --url http://127.0.0.1:9664/api/mcp，再用 codex mcp list 核对。\n3. 开启新会话，调用 read_project_map，确认项目 ID 是 019-superwork 后再处理任务。\n4. 如需安装项目 Skills，从 Agent/src/AgentSkills 复制到用户级 ~/.agents/skills/ 或 checkout 的 .agents/skills/，之后开启新会话使其生效。\n\n## 故障与检查\n网页不可达先检查 9664；MCP 不可用再检查 Frontend 的 /api/mcp 转发及 9666 Backend。MCP 连接错误不表示项目记录不存在。Backend 环境配置放在 Backend/.env.local。类型检查分别运行 npm --prefix Backend run typecheck 和 npm --prefix Frontend run typecheck；Frontend 还提供 npm --prefix Frontend run lint 与 npm --prefix Frontend test。项目任务验收测试走 MCP，以保留 Run ID。"
+      "descriptionMarkdown": "## 适用场景\n第一次运行项目、换机器部署，或让 Agent 接入本机项目记录时，按此流程完成运行环境、服务和 MCP 连接。\n\n## 人员启动\n1. 在仓库根目录确认 Node.js 20.9 或更新版本，并确认当前目录是 B01-Superwork。\n2. 首次安装依赖：npm ci --prefix Backend；npm ci --prefix Frontend。\n3. 运行 npm --prefix Frontend run dev。Frontend 协调器启动或复用 Backend（127.0.0.1:9666），随后启动网页（127.0.0.1:9664）。\n4. 打开 http://127.0.0.1:9664，确认项目列表与工作台加载。桌面窗口使用 npm --prefix Frontend run desktop:dev。\n5. 如需独立启动，先 npm --prefix Backend run dev，再 npm --prefix Frontend run dev；避免启动多个占用同端口的实例。\n\n## 服务通信约定\nBackend 与 Frontend 的类型化请求/响应查询通过 oRPC：前端调用同源 `/api/rpc`，后端由 RPCHandler 提供；对应依赖分别安装在 Backend 与 Frontend 的 package.json 中。Agent/前端业务操作通过 MCP `/api/mcp`，实时变更订阅使用 SSE `/api/events`。新增能力按这三种边界接入，避免把 MCP 操作误写成普通查询或把 SSE 事件塞入 oRPC。\n\n## Agent 接入\n1. 保持两个服务运行。\n2. 在 Codex 中执行 codex mcp add B01-Superwork --url http://127.0.0.1:9664/api/mcp，再用 codex mcp list 核对。\n3. 开启新会话，调用 read_project_map，确认项目 ID 是 B01-Superwork 后再处理任务。\n4. 如需安装项目 Skills，从 Agent/src/AgentSkills 复制到用户级 ~/.agents/skills/ 或 checkout 的 .agents/skills/，之后开启新会话使其生效。\n\n## 故障与检查\n网页不可达先检查 9664；MCP 不可用再检查 Frontend 的 /api/mcp 转发及 9666 Backend。MCP 连接错误不表示项目记录不存在。Backend 环境配置放在 Backend/.env.local。类型检查分别运行 npm --prefix Backend run typecheck 和 npm --prefix Frontend run typecheck；Frontend 还提供 npm --prefix Frontend run lint 与 npm --prefix Frontend test。项目任务验收测试走 MCP，以保留 Run ID。"
     },
     {
       "id": "start-or-resume-work",
       "title": "开始或继续项目工作",
-      "descriptionMarkdown": "## 适用场景\n新会话接手、提出新需求或先判断应该走哪条流程时，先建立共享上下文。项目任务、记录和证据是共享状态；不需要另写交接摘要文件。\n\n## 读取顺序\n1. 确认项目身份；不确定时调用 list_projects。\n2. 阅读 superwork-flow-router 与 superwork-action-project-context 的项目 Skill，掌握本项目流程与上下文读取约定。\n3. 有任务 ID 时调用 read_task_context；只有描述时调用 find_project_work，查看候选任务、关联里程碑状态和文档。\n4. 阅读任务 details、acceptanceCriteria、relatedDocuments、testTargets。需要完整文档、测试或证据时展开 read_task_context 对应 include，再用 read_entity 读具体记录。\n5. 需要理解项目结构时调用 read_project_map；搜索现有记录用 search_project；查某项决策的来源用 query_decision_sources。不能从标题或完成状态推断文档未写明的理由。\n\n## 按目标路由\n方案比较与定方向 → 设计与规划；改行为/界面/代码/配置 → 实现并验证；文档、调用关系、质量审查 → 审查项目与代码质量；性能症状 → 调查性能；项目记录/工作流/决策维护 → 维护项目知识与决策；用户明确要求 Agent 分工 → 协调 Agent；里程碑存档或用户要求发布 → 完成里程碑与发布版本。\n\n## 代码开工条件\n代码、配置或 Skill 修改前，必须确认匹配的当前 Plan 任务属于当前里程碑，并核对验收条件与测试范围。优先复用匹配的未完成任务；无匹配任务则在适合的当前里程碑下新增任务。无合适当前里程碑时，一次 Roadmap 变更同时新增里程碑与首个任务。仅项目记录的文档修改可直接通过 MCP 做。开工前检查 git status 并保留所有既有用户改动；任务登记失败时不得先改代码。"
+      "descriptionMarkdown": "## 适用场景\n新会话接手、提出新需求或先判断应该走哪条流程时，先建立共享上下文。项目任务、记录和证据是共享状态；不需要另写交接摘要文件。\n\n## 读取顺序\n1. 确认项目身份；不确定时调用 list_projects。\n2. 用 read_entity 检查 workflowIndex，已知相关指南时同时传 workflowIds。简单只读查询按 superwork 入口直接答复。查证据、历史、依赖或设计依据时读 superwork-action-project-context，其他工作按 superwork-flow-router 分流。复用本次已取得的有效记录与指令。\n3. 有任务 ID 时调用 query_tasks（taskId）；只有描述时调用 query_tasks（query），查看候选任务、关联里程碑状态和文档。\n4. 阅读任务 details、acceptanceCriteria、relatedDocuments、testTargets。需要完整文档、测试或证据时展开 query_tasks 对应 include，再用 read_entity 读具体记录。\n5. 需要理解项目结构时调用 read_project_map；搜索现有记录用 search_project；查某项决策的来源用 query_decision_sources。不能从标题或完成状态推断文档未写明的理由。\n\n## 按目标路由\n方案比较与定方向 → 设计与规划；改行为/界面/代码/配置 → 实现并验证；文档、调用关系、质量审查 → 审查项目与代码质量；性能症状 → 调查性能；项目记录/工作流/决策维护 → 维护项目知识与决策；用户明确要求 Agent 分工 → 协调 Agent；里程碑存档或用户要求发布 → 完成里程碑与发布版本。\n\n## 代码开工条件\n代码、配置或 Skill 修改前，必须确认匹配的当前 Plan 任务属于当前里程碑，并核对验收条件与测试范围。优先复用匹配的未完成任务；无匹配任务则在适合的当前里程碑下新增任务。无合适当前里程碑时，一次 Roadmap 变更同时新增里程碑与首个任务。仅项目记录的文档修改可直接通过 MCP 做。开工前检查 git status 并保留所有既有用户改动；任务登记失败时不得先改代码。"
     },
     {
       "id": "design-and-plan",
@@ -488,7 +634,12 @@
     {
       "id": "implement-and-verify",
       "title": "实现变更并留下证据",
-      "descriptionMarkdown": "## 适用场景\n用户授权新增或修改项目 UI、代码、配置、依赖或 Agent Skill 时使用。Superwork 项目记录必须经 MCP 更新，不直接编辑 .Superwork JSON。\n\n## 实施\n1. 确认当前 Plan 中匹配任务与当前里程碑；核对 details、acceptanceCriteria、relatedDocuments 和 testTargets。无匹配任务时先按 Roadmap 建任务。\n2. 读取相关项目规则、源码、调用方和现有测试。跨 Domain/Environment 改动时用 read_document_relations，并追踪实际运行调用、数据流和 Interface；类型导入不能证明运行依赖。\n3. 检查工作树，保留用户已有改动。按 superwork-action-source-change 做最小但完整的改动。行为改变时增加/更新可执行覆盖。\n4. 源码改动影响项目文档时，用 apply_project_patch 同步 Data、Feature、Interface 等记录。\n\n## 验证与验收\n1. 每次源代码、配置、Skill 或项目记录改动后，调用 run_project_tests，selection 设为 unfinished，跑全项目未测、过期和失败登记测试；不要只跑本任务或单个 Domain。\n2. 本次改动引起失败时，按原 Run ID 和 testId 读取证据，修复后再次跑全项目 unfinished。待复核项用 resolve_test_review 根据原证据处理。无关失败保留并报告。\n3. 所有验收条件满足且测试通过后，调用 complete_project_task。该工具重跑任务登记测试并写入成功 Run ID；不得用一般 Roadmap 更新标记完成。\n4. 说明改动、文件/记录、测试 Run ID 和未验证项。历史通过不证明当前源码已验证。\n\n## 常用检查\nBackend/Frontend 类型检查分别是 npm --prefix Backend run typecheck、npm --prefix Frontend run typecheck；Frontend 还提供 lint 与 test。任务测试以项目登记命令和 MCP 运行报告为准。"
+      "descriptionMarkdown": "## 适用场景\n用户授权新增或修改项目 UI、代码、配置、依赖或 Agent Skill 时使用。Superwork 项目记录必须经 MCP 更新，不直接编辑 .Superwork JSON。\n\n## 实施\n1. 确认当前 Plan 中匹配任务与当前里程碑；核对 details、acceptanceCriteria、relatedDocuments 和 testTargets。无匹配任务时用 update_roadmap 的 changes 创建任务。\n2. 读取相关项目规则、源码、调用方和现有测试。跨 Domain/Environment 改动时用 read_document_relations，并追踪实际运行调用、数据流和 Interface；类型导入不能证明运行依赖。\n3. 在实施前还原用户目标、项目现状、约束和验收标准，覆盖主流程及影响结果的替代/失败路径、数据接口、权限安全、集成和运维。明确区分最终范围与分阶段交付；不得把 MVP、首个切片或 happy path 默认为完整目标，也不得静默删减验收项。阶段性延期需记录原因、依赖、用户影响和未验证状态；若范围取舍需要用户决定，先问清楚。\n4. 检查方案是否漏掉关键路径、依赖未验证假设、只修表象或引入无证据的未来扩展；对会改变架构结论的假设做最小判别检查。\n5. 检查工作树并保留用户已有改动。按 superwork-action-source-change 做满足完整验收范围的最小代码改动；“最小”指 diff 和复杂度，不指缩小目标。行为改变时增加/更新可执行覆盖。\n6. 源码改动影响项目文档时，用 apply_project_patch 同步 Data、Feature、Interface 等记录。\n\n## 验证与验收\n1. 每次源代码、配置、Skill 或项目记录改动后，调用 run_project_tests，selection 设为 unfinished，跑全项目未测、过期和失败登记测试；不要只跑本任务或单个 Domain。\n2. 本次改动引起失败时，按原 Run ID 和 testId 读取证据，修复后再次跑全项目 unfinished。待复核项用 resolve_test_review 根据原证据处理。无关失败保留并报告。\n3. 所有验收条件满足且测试通过后，调用 complete_project_task。该工具重跑任务登记测试并写入成功 Run ID；不得用一般 Roadmap 更新标记完成。\n4. 说明改动、文件/记录、测试 Run ID 和未验证项。历史通过不证明当前源码已验证。\n\n## 常用检查\nBackend/Frontend 类型检查分别是 npm --prefix Backend run typecheck、npm --prefix Frontend run typecheck；Frontend 还提供 lint 与 test。任务测试以项目登记命令和 MCP 运行报告为准。"
+    },
+    {
+      "id": "debug-reported-faults",
+      "title": "调试复杂故障",
+      "descriptionMarkdown": "用户明确报告异常时，采信其经历，按 `superwork-action-debug` 从预期行为和相关代码定位可能出错的环节。通过 `query_tasks（query）` 或 `query_tasks（taskId）` 读取工作记录。简单错误直接修复并验证。复杂、偶发或测试通过仍报错时，先定义正确行为和独立观察方法，必要时查官方资料与成熟实现。仅在复现能帮助区分原因或验收时重放现场。实施前确认任务，按 `superwork-action-feature-prototype` 登记最小原型，主动改变时序、输入和边界。原型失败就修正机制，接入真实输入后失败就检查接口差异。通过后复用已验证逻辑，从正式入口复验。运行 `run_project_tests` 的 `unfinished` 范围，通过 `complete_project_task` 留证。报告原型和正式入口各自的结果。"
     },
     {
       "id": "review-project",
@@ -503,7 +654,7 @@
     {
       "id": "maintain-project-knowledge",
       "title": "维护项目知识与决策",
-      "descriptionMarkdown": "## 适用场景\n新增、修改或检查 ProjectRecord.workflows 中的项目工作流说明时使用。本流程维护的是工作台内供人和 Agent 阅读的项目专属操作指南；它不创建任务，也不修改 Agent Skills。\n\n## 配置入口与字段\n工作流说明保存在 Project 实体的 `workflows` 数组中。每项包含稳定的 `id`、列表标题 `title` 和 Markdown 正文 `descriptionMarkdown`。工作台的“项目说明”面板从此数组展示标题和正文。\n\n## 更新步骤\n1. 通过 `read_entity({projectKey, target:{kind:\"project\", id:\"project\"}})` 读取完整 Project 记录和现有 `workflows` 数组。\n2. 先根据用户目标检查是否已有同主题说明。优先按稳定 `id` 修改对应项；没有匹配项时才新增，并为新项设置唯一、稳定的 ID。保留其他条目、原有 ID 和顺序。\n3. 用 `apply_project_patch` 的 `set_field` 操作更新完整数组：`target:{kind:\"project\", id:\"project\"}`、`field:\"workflows\"`、`value:<完整工作流数组>`。不要直接编辑 `.Superwork/project.json`。\n4. 每条说明写明适用场景、前置条件、按顺序执行的动作、实际 MCP 工具或命令、失败/分支处理和完成标准。步骤必须能由源码、现有记录或 Agent Skill 佐证，不复制整份通用 Skill。\n5. 写入后再次调用 `read_entity`，核对数组完整、ID 与顺序保留、正文已保存；确认项目说明面板能按标题找到该说明。若 MCP 写入或校验失败，先根据错误修正输入，再重新读取并构建补丁，避免覆盖期间产生的其他更新。\n\n## 工作流与任务的边界\n重复使用的项目操作说明放在 `workflows`；某个版本的实施范围、验收标准和测试目标放在 Roadmap/Plan。若指南内容反映的产品行为已变化，同时更新对应实体记录，避免只改操作说明造成文档与实现不一致。\n\n## 完成标准\n目标指南已通过 MCP 保存并复读确认，其他工作流没有丢失，读者可以根据标题找到完整且可执行的说明。"
+      "descriptionMarkdown": "## 适用场景\n新增、修改或检查 ProjectRecord.workflows 中的项目工作流说明时使用。本流程维护的是工作台内供人和 Agent 阅读的项目专属操作指南；它不创建任务，也不修改 Agent Skills。\n\n## 配置入口与字段\n工作流说明保存在 Project 实体的 `workflows` 数组中。每项包含稳定的 `id`、列表标题 `title` 和 Markdown 正文 `descriptionMarkdown`。工作台的“项目说明”面板从此数组展示标题和正文。\n\n## 更新步骤\n1. 调用 read_entity，target 为项目，检查 workflowIndex 中的 id 和 title。目录没有正文。用 workflowIds 展开相关指南，检查 missingWorkflowIds，区分未加载和缺失。\n2. 核对源码和 Skills，按稳定 ID 修改对应原文。新增指南使用唯一 ID。每项写明适用场景、前提、顺序步骤、真实工具、失败分支及完成标准。\n3. 使用 apply_project_patch 的 changes 提交 {op:\"upsert_workflow\",workflow:{id,title,descriptionMarkdown}}。多条变更整批提交，保留其他条目和顺序。校验失败时检查错误并重新读取相关指南。\n4. 用 read_entity 和 workflowIds 回读正文及目录，确认其他条目保留。运行 run_project_tests 的 unfinished，按 query_test_results 的 run 模式检查异常。"
     },
     {
       "id": "coordinate-agents",
@@ -518,7 +669,32 @@
     {
       "id": "refresh-mcp-and-skills",
       "title": "更新后刷新 MCP 与 Skills",
-      "descriptionMarkdown": "## 适用场景\n\nMCP server/tool 实现、MCP 配置或 Agent Skill 源文件更新后，按变更类型分别刷新。仅修改 ProjectRecord 等 .Superwork 项目数据时，重新读取数据即可，不需要重启 MCP 或重装 Skills。\n\n## MCP 服务与工具列表\n\n1. 确认变更文件属于 Backend MCP handler、Frontend 代理或配置，并检查实际服务端口和进程 owner。\n2. 对 MCP 实现运行适用的类型检查和登记测试。重启承载改动的服务；019 本地 MCP 工具由 Backend 提供，经 Frontend 的 /api/mcp 暴露。如果 Frontend coordinator 启动了 Backend，从其所属终端正常停止 coordinator，再重新运行 npm --prefix Frontend run dev；如果外部 supervisor 管理进程，用 supervisor 重启，别启动重复实例。\n3. 检查 Backend /health 和配置的 MCP endpoint。连接 Agent host，重连 MCP，并在 host 当前工具列表确认工具名称、说明和 schema 已更新。codex mcp list 仅显示连接配置，不证明当前会话已刷新工具列表。\n4. 调用一项安全且相关的工具验证真实结果。如果工具列表仍旧，使用 host 的 reconnect/refresh 操作或开始新会话；当前会话无法通过 MCP Skill 自己重载 host 已缓存的工具定义。\n\n## Skill 副本与新会话\n\n1. 查明目标 Agent 实际使用的用户级 ~/.agents/skills/ 或 checkout 级 .agents/skills/ 目录。\n2. 把更新过的 019 Skill 目录从 Agent/src/AgentSkills/<skill-id>/ 同步到该目录，只覆盖对应 Skill，不动无关 Skills。\n3. 对照已安装的 SKILL.md 与源码，确认新内容完整；开启新 Agent 会话，再显式调用或自然触发该 Skill。\n4. 当前会话不会自动替换已加载的 Skill 指令。若安装目录不明确或不可写，报告具体路径与尚缺步骤。\n\n## 完成标准\n\n分别报告是否需要重启 MCP、MCP health/工具列表和代表调用是否通过、Skill 同步路径与新会话加载结果。MCP 连接与 Skill 指令是两层刷新；其中一层完成不代表另一层也完成。"
+      "descriptionMarkdown": "## 适用场景\n\nMCP server/tool 实现、MCP 配置或 Agent Skill 源文件更新后，按变更类型分别刷新。仅修改 ProjectRecord 等 .Superwork 项目数据时，重新读取数据即可，不需要重启 MCP 或重装 Skills。\n\n## MCP 服务与工具列表\n\n1. 确认变更文件属于 Backend MCP handler、Frontend 代理或配置，并检查实际服务端口和进程 owner。\n2. 对 MCP 实现运行适用的类型检查和登记测试。重启承载改动的服务；B01 本地 MCP 工具由 Backend 提供，经 Frontend 的 /api/mcp 暴露。如果 Frontend coordinator 启动了 Backend，从其所属终端正常停止 coordinator，再重新运行 npm --prefix Frontend run dev；如果外部 supervisor 管理进程，用 supervisor 重启，别启动重复实例。\n3. 检查 Backend /health 和配置的 MCP endpoint。连接 Agent host，重连 MCP，并在 host 当前工具列表确认工具名称、说明和 schema 已更新。codex mcp list 仅显示连接配置，不证明当前会话已刷新工具列表。\n4. 调用一项安全且相关的工具验证真实结果。如果工具列表仍旧，使用 host 的 reconnect/refresh 操作或开始新会话；当前会话无法通过 MCP Skill 自己重载 host 已缓存的工具定义。\n\n## Skill 副本与新会话\n\n1. 查明目标 Agent 实际使用的用户级 ~/.agents/skills/ 或 checkout 级 .agents/skills/ 目录。\n2. 把更新过的 B01 Skill 目录从 Agent/src/AgentSkills/<skill-id>/ 同步到该目录，只覆盖对应 Skill，不动无关 Skills。\n3. 对照已安装的 SKILL.md 与源码，确认新内容完整；开启新 Agent 会话，再显式调用或自然触发该 Skill。Codex 可通过 skills/list 的 forceReload 刷新发现结果，检查启用状态和实际路径。已知任务时用 query_tasks 传 projectKey 和 taskId，核对返回 ID。仅改 Skill 无需重启 Backend。\n4. 当前会话不会自动替换已加载的 Skill 指令。若安装目录不明确或不可写，报告具体路径与尚缺步骤。\n\n## 完成标准\n\n分别报告是否需要重启 MCP、MCP health/工具列表和代表调用是否通过、Skill 同步路径与新会话加载结果。MCP 连接与 Skill 指令是两层刷新；其中一层完成不代表另一层也完成。"
+    },
+    {
+      "id": "a01-diagnostics",
+      "title": "日志与测试排障",
+      "descriptionMarkdown": "后端嵌入 A01，锁定 GitHub Releases 的 Node 包到 Backend/vendor。默认 127.0.0.1:9671 接收 POST /a01/events，仅回环允许 CLI POST /a01/query。设置 A01_HOST 为局域网接口时必须设置 A01_TOKEN，局域网只写。A01_PORT 修改端口，A01_DIRECTORY 指定数据库目录，A01_SERIAL 可指向已配置波特率的串口。项目网页通过自身宿主读取日志。\n\nAgent 使用现有 MCP 的 query_diagnostics。传 projectKey、after=now 取 nextCursor，操作后沿用该游标增量查询。用 traceId 查看业务链路，用 runId 串联命令、输出与结束状态，用 eventId 和 detail=true 读详情。gap 表示历史已清理，sources 是最近状态，缺失字段表示未知。测试选择、执行与验收仍由 Superwork 负责。"
+    },
+    {
+      "id": "verify-shared-packages",
+      "title": "验证公共库接入",
+      "descriptionMarkdown": "更新后端 A02 与前端 A03 时，准备 Node.js 和 npm，从对应 GitHub Release 获取固定版本安装包与 SHA256SUMS。分别在 Backend/vendor/a02 和 Frontend/vendor/a03 内执行 sha256sum -c SHA256SUMS，校验失败停止并重新获取同版本资产。升级时用 npm install 加本地包路径更新 file: 依赖及锁文件。\n\n分别在 Backend 和 Frontend 运行 npm ci，执行 npm run typecheck，验证文档提交失败后的恢复、工作台分栏和图画布。后端诊断包 A01 位于 Backend/vendor/a01-devconsole-node-1.0.0.tgz。前端从 A03 加载工作台控件、theme.css 和 transparent-scrollbars.css。图算法和画布按「验证工作区与算法包」更新。\n\n若安装失败，核对 vendor 文件和锁文件指向同一版本。构建与行为验证通过后一起保存安装包、校验文件和锁文件。"
+    },
+    {
+      "id": "a04-package",
+      "title": "验证工作区与算法包",
+      "descriptionMarkdown": "首次运行或更新 A04 后，从工作区根目录进入 `A/A04-Algorithm/Frontend Engine/`，运行 `npm run pack:algorithm`，并在生成的 `dist/` 中执行 `sha256sum -c SHA256SUMS`。通过后将 tgz 解包至空暂存目录，去掉顶层 `package/`，核对 `package.json` 和 `src/` 后整体更新 `B/B01-Superwork/Frontend/vendor/a04`。Frontend 通过 `file:vendor/a04` 引入 `@a04/algorithm`；Backend 的布局引擎和 Worker 直接读取同一份 `src/Algorithms` 源码。\n\n分别在 `B/B01-Superwork/Backend/` 和 `B/B01-Superwork/Frontend/` 执行 `npm ci` 与 `npm run typecheck`。在工作区根目录启动 `npm --prefix B/B01-Superwork/Frontend run dev`，用 `list_projects` 和 `read_project_map` 验证 B01-Superwork、A04-Algorithm 与普通编号项目。若项目缺失，检查 `SUPERWORK_PROJECTS_ROOT` 是否指向同时包含 `A/` 和 `B/` 的工作区根目录。打开 `http://127.0.0.1:9664/?project=B01-Superwork` 验证项目图与环境图。"
+    },
+    {
+      "id": "browse-project-folders",
+      "title": "按文件夹选择项目",
+      "descriptionMarkdown": "在工具栏切换项目时，先确认 Backend 可读取 `SUPERWORK_PROJECTS_ROOT` 对应的工作区。点击当前项目名，展开文件夹并选择项目：展开 `A/` 后可选 A01-DevConsole、A02-FileKit、A03-WorkspaceUI 或 A04-Algorithm；展开 `B/` 后可选 B01-Superwork。切换成功后，地址栏的 project 与页面内容指向所选项目。文件夹只控制展开和收起。\n\n项目只放在工作区第一层或第二层，第三层及以下不搜索。新项目应在实际目录下具有可读的 `.Superwork/project.json` 和非空 `name`。遇到项目后停止向内搜索。若项目未出现，检查上级是否已是项目、文件是否有效，以及路径是否经过隐藏目录、node_modules 或符号链接。调用 `list_projects` 对照 `folders` 和 `id`，同名目录按返回的项目键打开。"
+    },
+    {
+      "id": "manage-private-project-registry",
+      "title": "管理私有项目登记",
+      "descriptionMarkdown": "## 适用场景\n在 B01 中整理工作区项目目录，或读取尚未克隆到本机的项目 Superwork 文档时使用。\n\n## 登记与读取\n1. 调用 `read_private_project_registry` 读取 superwork-data 当前清单和 `blobSha`。清单只保存项目 ID、名称、最多两层文件夹、GitHub 仓库、分支和 `.Superwork` 路径。\n2. 根据该仓库指定分支的真实 `.Superwork/project.json` 确认项目存在，再通过 `write_private_project_registry` 提交完整清单；把读取到的 `blobSha` 作为 `expectedBlobSha`，使用有意义的提交说明。\n3. 并发冲突时重新读取清单、合并后再提交。认证失败检查本机 GitHub CLI 登录或 `SUPERWORK_GITHUB_TOKEN`，不要将令牌写入登记文件或输出。\n4. `list_projects` 与工作区选择器合并本地项目和远端登记；本地项目优先。选择未克隆项目时，B01 从登记分支读取该提交的 `.Superwork` 文件到用户缓存目录，不创建项目占位目录，也不下载项目源码。\n5. 远端只读项目可读项目地图、实体、Roadmap 与文档搜索；读取源码以及所有项目文档写入仍要求本地 checkout。将项目克隆到工作区后，本地文档自动优先。\n\n## 完成标准\n登记引用已由远端主线文档核实；读取结果显示正确项目且没有创建占位目录；更新返回新的 main commit 和 blob SHA。"
     }
   ]
 }

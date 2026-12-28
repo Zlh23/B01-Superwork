@@ -1,3 +1,4 @@
+import { BatchError, PathError, commit, resolveInside, stage, type Staged } from "@a02/filekit";
 import { createHash } from "node:crypto";
 import {
   mkdir as fsMkdir,
@@ -39,11 +40,10 @@ const mkdir = ((...args: Parameters<typeof fsMkdir>) =>
 const realpath = ((...args: Parameters<typeof fsRealpath>) =>
   (fsHooks.realpath ?? fsRealpath)(...args)) as typeof fsRealpath;
 
-export type StagedDocumentWrite = {
+const io = { readFile, writeFile, mkdir, unlink, rename, realpath };
+
+export type StagedDocumentWrite = Staged & {
   relativePath: string;
-  target: string;
-  temp?: string;
-  originalBytes?: Buffer;
   content: unknown;
   remove?: boolean;
 };
@@ -101,46 +101,23 @@ export async function readRawDocumentIfExists(projectDir: string, relativePath: 
   }
 }
 
-async function readRawBytes(projectDir: string, relativePath: string): Promise<Buffer> {
-  const resolved = await resolveSuperworkFile(projectDir, relativePath);
-  return readFile(resolved);
-}
-
-async function resolveWritableDocumentTarget(projectDir: string, relativePath: string): Promise<string> {
-  const dataDir = await realpath(path.join(projectDir, ".Superwork"));
-  const target = path.resolve(dataDir, relativePath);
-  if (target !== dataDir && !target.startsWith(`${dataDir}${path.sep}`)) {
-    throw new DocumentPathError(`路径越出 .Superwork: ${relativePath}`);
-  }
-  const parent = path.dirname(target);
-  await mkdir(parent, { recursive: true });
-  const resolvedParent = await realpath(parent);
-  if (resolvedParent !== dataDir && !resolvedParent.startsWith(`${dataDir}${path.sep}`)) {
-    throw new DocumentPathError(`路径越出 .Superwork: ${relativePath}`);
-  }
-  return path.join(resolvedParent, path.basename(target));
-}
-
-export async function prepareStagedDocumentWrite(projectDir: string, relativePath: string, content: unknown): Promise<StagedDocumentWrite> {
-  const target = await resolveWritableDocumentTarget(projectDir, relativePath);
-  let originalBytes: Buffer | undefined;
+async function prepare(projectDir: string, relativePath: string, content: unknown, remove: boolean): Promise<StagedDocumentWrite> {
   try {
-    originalBytes = await readRawBytes(projectDir, relativePath);
+    const target = await resolveInside(path.join(projectDir, ".Superwork"), relativePath, io);
+    const data = remove ? null : JSON.stringify(content, null, 2) + "\n";
+    return { ...await stage(target, data, io), relativePath, content, remove };
   } catch (error) {
-    if (!(error && typeof error === "object" && "code" in error && error.code === "ENOENT")) throw error;
+    if (error instanceof PathError) throw new DocumentPathError(`路径越出 .Superwork: ${relativePath}`);
+    throw error;
   }
-  const temp = `${target}.${process.pid}.${Date.now()}.${Math.random().toString(16).slice(2)}.tmp`;
-  await writeFile(temp, `${JSON.stringify(content, null, 2)}\n`, "utf8");
-  return { relativePath, target, temp, originalBytes, content };
 }
 
-export async function prepareStagedDocumentDelete(projectDir: string, relativePath: string): Promise<StagedDocumentWrite> {
-  const dataDir = await realpath(path.join(projectDir, ".Superwork"));
-  const target = path.resolve(dataDir, relativePath);
-  if (target !== dataDir && !target.startsWith(`${dataDir}${path.sep}`)) {
-    throw new DocumentPathError(`路径越出 .Superwork: ${relativePath}`);
-  }
-  return { relativePath, target, originalBytes: await readRawBytes(projectDir, relativePath), content: null, remove: true };
+export function prepareStagedDocumentWrite(projectDir: string, relativePath: string, content: unknown) {
+  return prepare(projectDir, relativePath, content, false);
+}
+
+export function prepareStagedDocumentDelete(projectDir: string, relativePath: string) {
+  return prepare(projectDir, relativePath, null, true);
 }
 
 export async function cleanupStagedDocumentWrite(filePath: string): Promise<void> {
@@ -153,26 +130,16 @@ export async function cleanupStagedDocumentWrite(filePath: string): Promise<void
 
 /** Commit staged document changes as one transaction, restoring prior bytes after a failed rename. */
 export async function commitStagedDocumentWrites(staged: StagedDocumentWrite[]): Promise<void> {
-  const committed: StagedDocumentWrite[] = [];
   try {
-    for (const item of staged) {
-      if (item.remove) await unlink(item.target);
-      else if (item.temp) await rename(item.temp, item.target);
-      committed.push(item);
-    }
+    await commit(staged, io);
   } catch (error) {
-    const restoreErrors: string[] = [];
-    for (const item of committed.reverse()) {
-      try {
-        if (item.originalBytes) await writeFile(item.target, item.originalBytes);
-        else await unlink(item.target);
-      } catch (restoreError) {
-        restoreErrors.push(`${item.relativePath}: ${restoreError instanceof Error ? restoreError.message : String(restoreError)}`);
-      }
-    }
-    for (const item of staged) if (item.temp) await cleanupStagedDocumentWrite(item.temp);
-    const detail = error instanceof Error ? error.message : String(error);
-    const restoreNote = restoreErrors.length ? `；回滚亦不完整：${restoreErrors.join("; ")}` : "；已回滚到提交前内容";
-    throw new DocumentCommitError(`批量文档提交失败（${detail}）${restoreNote}`, error);
+    if (!(error instanceof BatchError)) throw error;
+    const detail = error.cause instanceof Error ? error.cause.message : String(error.cause);
+    const failures = error.failures.map(f => {
+      const item = staged.find(s => s.target === f.path || s.temp === f.path);
+      return `${item?.relativePath ?? f.path}: ${String(f.error)}`;
+    });
+    const note = failures.length ? `；回滚亦不完整：${failures.join("; ")}` : "；已回滚到提交前内容";
+    throw new DocumentCommitError(`批量文档提交失败（${detail}）${note}`, error.cause);
   }
 }

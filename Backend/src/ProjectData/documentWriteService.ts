@@ -1,5 +1,5 @@
 import path from "node:path";
-import { lstat, mkdir, rename, rm, writeFile } from "node:fs/promises";
+import { lstat, mkdir, readFile, rename, rm, writeFile } from "node:fs/promises";
 import { randomUUID } from "node:crypto";
 import {
   cleanupStagedDocumentWrite,
@@ -24,8 +24,11 @@ export type { DocumentFsHooks } from "./documentStorage";
 import {
   listLocalProjects,
   loadSuperworkProject,
+  resolveInitializationDirectory,
   resolveProjectDirectory,
+  resolveProjectDirectoryForRead,
 } from "./localWorkspaceData";
+import { readPrivateProjectRegistry, writePrivateProjectRegistry } from "./privateProjectRegistry";
 import type { SuperworkEnvironment, SuperworkProjectData } from "./localWorkspaceContract";
 import { emptyRoadmapDocument } from "./roadmapContract";
 
@@ -68,6 +71,7 @@ export type EntityTarget =
   | { kind: "interface"; externalEnvironmentId: string; id: string };
 
 export type ProjectPatch =
+  | { op: "upsert_workflow"; workflow: import("./localWorkspaceContract").ProjectWorkflowGuide }
   | { op: "set_field"; target: EntityTarget; field: string; value: unknown }
   | { op: "replace_test_catalog"; testCatalog: { features?: unknown[]; interfaces: unknown[]; domains: unknown[]; environments: unknown[]; project: unknown[] } }
   | {
@@ -204,7 +208,7 @@ async function readDocumentUnlocked(options: {
   kind: DocumentKind;
   id: string;
 }): Promise<DocumentRevision> {
-  const projectDir = await resolveProjectDirectory(options.projectKey);
+  const projectDir = await resolveProjectDirectoryForRead(options.projectKey);
   const relativePath = documentRelativePath(options.kind, options.id);
   const content = await readRawDocument(projectDir, relativePath);
   if (options.kind !== "project") {
@@ -296,8 +300,8 @@ function allowedFields(target: EntityTarget): Set<string> {
   switch (target.kind) {
     case "project": return new Set(["schemaVersion", "id", "name", "purposeMarkdown", "startupInstructionsMarkdown", "workflows"]);
     case "test": return new Set(["title", "owner", "targets", "verification", "expectedOutput", "files", "command", "workingDirectory", "judge"]);
-    case "environment": return new Set(["name", "introduction", "deploymentConfigs"]);
-    case "domain": return new Set(["name", "intro"]);
+    case "environment": return new Set(["name", "sourceDirectory", "introduction", "deploymentConfigs"]);
+    case "domain": return new Set(["name", "sourceDirectory", "intro"]);
     case "data": return new Set(["title", "subtitle", "fields", "descriptionMarkdown"]);
     case "feature": return new Set(["title", "sections", "prototype"]);
     case "interface": return new Set(["title", "subtitle", "descriptionMarkdown", "operations"]);
@@ -327,13 +331,14 @@ function conciseEntity(target: EntityTarget, document: unknown): unknown {
     throw new DocumentPathError(`找不到 Test 条目: ${target.id}`);
   }
   if (target.kind === "environment") {
-    return { id: record.id, name: record.name, introduction: record.introduction, deploymentConfigs: record.deploymentConfigs, domainIds: record.domainIds };
+    return { id: record.id, name: record.name, ...(typeof record.sourceDirectory === "string" ? { sourceDirectory: record.sourceDirectory } : {}), introduction: record.introduction, deploymentConfigs: record.deploymentConfigs, domainIds: record.domainIds };
   }
   if (target.kind === "domain") {
     return {
       id: record.id,
       environmentId: record.environmentId,
       name: record.name,
+      ...(typeof record.sourceDirectory === "string" ? { sourceDirectory: record.sourceDirectory } : {}),
       intro: record.intro,
       data: Array.isArray(record.data) ? record.data.filter(isRecord).map(item => ({ id: item.id, title: item.title })) : [],
       features: Array.isArray(record.features) ? record.features.filter(isRecord).map(item => ({ id: item.id, title: item.title })) : [],
@@ -379,9 +384,11 @@ async function readProjectMapUnlocked(
     environments: environments.map(environment => ({
       id: environment.id,
       name: environment.name,
+      ...(environment.sourceDirectory ? { sourceDirectory: environment.sourceDirectory } : {}),
       domains: environment.domains.map(domain => ({
         id: domain.id,
         name: domain.name,
+        ...(domain.sourceDirectory ? { sourceDirectory: domain.sourceDirectory } : {}),
         ...(includeEntityIndex ? {
           data: domain.data.map(item => ({ id: item.id, title: item.title })),
           features: domain.features.map(item => ({ id: item.id, title: item.title })),
@@ -423,6 +430,7 @@ async function readEntityUnlocked(projectKey: string, target: EntityTarget) {
         id: domain.id,
         environmentId: domain.environmentId,
         name: domain.name,
+        ...(domain.sourceDirectory ? { sourceDirectory: domain.sourceDirectory } : {}),
         intro: domain.intro,
         data: domain.data,
         features: domain.features,
@@ -441,7 +449,7 @@ async function readEntityUnlocked(projectKey: string, target: EntityTarget) {
   }
   return {
     target,
-    entity: target.kind === "data" || target.kind === "feature" || target.kind === "interface" || target.kind === "test"
+    entity: target.kind === "project" || target.kind === "data" || target.kind === "feature" || target.kind === "interface" || target.kind === "test"
       ? source
       : conciseEntity(target, source),
   };
@@ -453,7 +461,7 @@ async function readEntityContextUnlocked(projectKey: string, target: EntityTarge
   let entity: unknown;
   let domainIds: Set<string>;
   if (target.kind === "project") {
-    entity = conciseEntity(target, snapshot.project);
+    entity = (await readDocumentUnlocked({ projectKey, kind: "project", id: "project" })).content;
     domainIds = new Set(allDomains.map(domain => domain.id));
   } else if (target.kind === "test") {
     const document = await readDocumentUnlocked({ projectKey, kind: "test", id: "test" });
@@ -689,6 +697,16 @@ async function applyProjectPatchLocked(
       continue;
     }
 
+    if (change.op === "upsert_workflow") {
+      const project = await loadForPatch({ kind: "project", id: "project" });
+      const guides = project.workflows ??= [];
+      if (!Array.isArray(guides)) throw new DocumentValidationError("workflows 必须是数组");
+      const index = guides.findIndex(item => item.id === change.workflow.id);
+      if (index < 0) guides.push(change.workflow);
+      else guides[index] = change.workflow;
+      touched.push({ op: change.op, workflowId: change.workflow.id });
+      continue;
+    }
     if (change.op === "set_field") {
       const ref = documentRefForTarget(change.target);
       const content = await loadForPatch(ref);
@@ -702,7 +720,7 @@ async function applyProjectPatchLocked(
         throw new DocumentValidationError(`不允许修改 ${change.target.kind} 的字段 ${change.field}`);
       }
       if (change.target.kind === "project" && change.field === "id"
-        && (typeof change.value !== "string" || !/^\d{3}-[a-z0-9][a-z0-9._-]*$/u.test(change.value))) {
+        && (typeof change.value !== "string" || !/^(?:\d{3}-[a-z0-9][a-z0-9._-]*|[ABI]\d{2}-[A-Za-z0-9][A-Za-z0-9._-]*)$/u.test(change.value))) {
         throw new DocumentValidationError("项目 ID 必须符合编号项目目录名格式");
       }
       if (change.value === null) delete entity[change.field];
@@ -947,7 +965,36 @@ async function applyUpdatesLocked(updates: DocumentUpdate[]): Promise<DocumentUp
 }
 
 export async function listProjectsForMcp(root?: string) {
-  return listLocalProjects(root);
+  const local = await listLocalProjects(root);
+  if (root) return local;
+  try {
+    const snapshot = await readPrivateProjectRegistry();
+    const localIds = new Set(local.map(project => project.id));
+    const localRepositories = new Set<string>();
+    for (const project of local) {
+      try {
+        const directory = await resolveProjectDirectory(project.id);
+        const gitConfig = await lstat(path.join(directory, ".git")).then(async entry =>
+          entry.isDirectory() ? await readFile(path.join(directory, ".git", "config"), "utf8") : "");
+        const origin = gitConfig.match(/\[remote "origin"\][\s\S]*?\burl\s*=\s*([^\r\n]+)/u)?.[1]?.trim();
+        const match = origin?.match(/(?:github\.com[:/])([^/\s]+)\/([^/\s]+?)(?:\.git)?$/iu);
+        if (match) localRepositories.add(match[1].toLowerCase() + "/" + match[2].toLowerCase());
+      } catch { /* A local folder without a readable Git origin still remains selectable. */ }
+    }
+    const remote = snapshot.registry.projects
+      .filter(project => !localIds.has(project.id)
+        && !localRepositories.has(project.repository.owner.toLowerCase() + "/" + project.repository.name.toLowerCase()))
+      .map(project => ({ id: project.id, name: project.name, folders: project.folders, source: "remote" as const }));
+    return [...local.map(project => ({ ...project, source: "local" as const })), ...remote]
+      .sort((a, b) => a.name.localeCompare(b.name, "zh-CN") || a.id.localeCompare(b.id));
+  } catch {
+    return local.map(project => ({ ...project, source: "local" as const }));
+  }
+}
+
+export async function readProjectRegistry() { return readPrivateProjectRegistry(true); }
+export async function writeProjectRegistry(input: { expectedBlobSha: string; registry: unknown; message: string }) {
+  return writePrivateProjectRegistry(input);
 }
 
 /**
@@ -1039,7 +1086,7 @@ function assertSafeRecordId(value: string, label: string): void {
 }
 
 async function initializeProjectDocumentsLocked(input: ProjectInitialization) {
-  const projectDir = await resolveProjectDirectory(input.projectKey);
+  const projectDir = await resolveInitializationDirectory(input.projectKey);
   const target = path.join(projectDir, ".Superwork");
   try {
     await lstat(target);
@@ -1101,7 +1148,7 @@ async function initializeProjectDocumentsLocked(input: ProjectInitialization) {
 
   const projectDocument = {
     schemaVersion: 8,
-    id: input.projectKey,
+    id: path.basename(projectDir),
     name: input.name,
     purposeMarkdown: input.purposeMarkdown,
     startupInstructionsMarkdown: input.startupInstructionsMarkdown,
@@ -1143,9 +1190,11 @@ async function initializeProjectDocumentsLocked(input: ProjectInitialization) {
     const snapshot = await loadSuperworkProject({ root: tempRoot, includeSourceLineCounts: false });
     if (snapshot.rootErrors.length) throw new DocumentValidationError(`初始化文档未通过 Backend 校验：${snapshot.rootErrors.join("；")}`);
     await rename(tempData, target);
-    const committed = await loadSuperworkProject({ projectName: input.projectKey, includeSourceLineCounts: false });
+    const projectKey = (await listLocalProjects()).find(item => [...item.folders, path.basename(item.id)].join("/") === input.projectKey)?.id;
+    if (!projectKey) throw new DocumentValidationError("初始化后项目未被发现");
+    const committed = await loadSuperworkProject({ projectName: projectKey, includeSourceLineCounts: false });
     return {
-      projectKey: input.projectKey,
+      projectKey,
       created: [".Superwork/project.json", ".Superwork/roadmap.json", ...environmentDocuments.map(item => String(item.file)), ...domainDocuments.map(item => `.Superwork/domains/${String(item.id)}.json`)],
       diagnostics: { errors: committed.rootErrors.length, warnings: committed.rootWarnings.length },
     };

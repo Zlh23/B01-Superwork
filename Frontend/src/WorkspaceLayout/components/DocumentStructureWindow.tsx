@@ -2,11 +2,11 @@
 
 import { useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import { createPortal } from "react-dom";
-import { WorkspaceSplit, WorkspaceSplitProvider, type SplitDefinition } from "../../shared/workspaceSplit";
+import { WorkspaceLayoutProvider, WorkspaceLayoutTree, type WorkspaceSplitDefinition } from "@a03/workspace-ui";
 import { buildDocumentDiagnostics, documentStructureRules, ruleForDiagnostic } from "../../ProjectTestView/documentStructureRules";
 import styles from "./DocumentStructureWindow.module.css";
 
-const DOCUMENT_COLUMNS: SplitDefinition = {
+const DOCUMENT_COLUMNS: WorkspaceSplitDefinition = {
   id: "documentStructureColumns",
   axis: "horizontal",
   sizes: [0.24, 0.42, 0.34],
@@ -69,9 +69,8 @@ export function DocumentStructureWindow({ errors, warnings, onClose }: { errors:
         <span className={styles.summaryWarning}>警告 <strong>{warnings.length}</strong></span>
         <span className={failedRules ? styles.summaryFailed : styles.summaryPassed}>{failedRules ? `${failedRules} 项需处理` : "全部通过"}</span>
       </div>
-      <WorkspaceSplitProvider definitions={DOCUMENT_COLUMNS} readPersistedLayout={readDocumentLayout} writePersistedLayout={writeDocumentLayout}>
-        <WorkspaceSplit id={DOCUMENT_COLUMNS.id} className={styles.content} style={{ "--domain-accent": "#d1a748" } as CSSProperties}>
-          <nav className={styles.rules} aria-label="文档结构检查类型">
+      <WorkspaceLayoutProvider definitions={DOCUMENT_COLUMNS} readPersistedLayout={readDocumentLayout} writePersistedLayout={writeDocumentLayout}>
+        <WorkspaceLayoutTree definition={DOCUMENT_COLUMNS} splitProps={{ [DOCUMENT_COLUMNS.id]: { className: styles.content, style: { "--domain-accent": "#d1a748" } as CSSProperties } }} renderRegion={region => region === "rules" ? <nav className={styles.rules} aria-label="文档结构检查类型">
           <header className={styles.panelHeader}><h3>检查类型</h3><span>{documentStructureRules.length}</span></header>
           {documentStructureRules.map(rule => {
             const items = counts.get(rule.id) ?? [];
@@ -80,8 +79,7 @@ export function DocumentStructureWindow({ errors, warnings, onClose }: { errors:
               <span className={styles.ruleSummary}>{rule.summary}</span>
             </button>;
           })}
-        </nav>
-        <section className={styles.findings} aria-label="当前诊断">
+        </nav> : region === "findings" ? <section className={styles.findings} aria-label="当前诊断">
           <header className={styles.panelHeader}><h3>当前诊断</h3><span>{activeFindings.length}</span></header>
           <div className={styles.findingList}>
             {activeFindings.length ? activeFindings.map(item => <article key={item.id} className={styles.finding}>
@@ -89,8 +87,7 @@ export function DocumentStructureWindow({ errors, warnings, onClose }: { errors:
               <p>{item.message}</p>
             </article>) : <p className={styles.empty}>此项检查通过，当前没有发现问题。</p>}
           </div>
-        </section>
-        <aside className={styles.detail} aria-label="检查说明">
+        </section> : <aside className={styles.detail} aria-label="检查说明">
           <header className={styles.panelHeader}><h3>检查说明</h3><span>{activeFindings.length ? "需处理" : "通过"}</span></header>
           <div className={styles.detailBody}>
             <h4>{activeRule.title}</h4>
@@ -99,9 +96,9 @@ export function DocumentStructureWindow({ errors, warnings, onClose }: { errors:
             <section><h5>影响</h5><p>{activeRule.impact}</p></section>
             <section className={styles.detailResult}><h5>当前结果</h5><p>{activeFindings.length ? `发现 ${activeFindings.length} 条需要处理的诊断。` : "检查通过，没有发现相关问题。"}</p></section>
           </div>
-          </aside>
-        </WorkspaceSplit>
-      </WorkspaceSplitProvider>
+          </aside>}
+        />
+      </WorkspaceLayoutProvider>
       <div className={styles.resizeHandle} aria-hidden="true" />
     </section>
   </div>, document.body);

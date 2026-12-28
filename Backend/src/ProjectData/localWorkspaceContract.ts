@@ -57,6 +57,7 @@ export type SuperworkDomain = {
   id: string;
   environmentId: string;
   name: string;
+  sourceDirectory?: string;
   intro: string;
   sourceInventory: SuperworkDomainSourceFile[];
   data: SuperworkData[];
@@ -108,6 +109,7 @@ export type ProjectGraph = {
 export type SuperworkEnvironment = {
   id: string;
   name: string;
+  sourceDirectory?: string;
   file: string;
   introduction: string;
   deploymentConfigs: DeploymentConfig[];
@@ -131,4 +133,4 @@ export type SuperworkProjectData = {
   rootWarnings: string[];
 };
 
-export type LocalProjectOption = { id: string; name: string };
+export type LocalProjectOption = { id: string; name: string; folders: string[] };

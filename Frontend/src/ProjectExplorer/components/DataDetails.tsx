@@ -5,6 +5,7 @@ import { MarkdownView } from "./MarkdownView";
 import type { SuperworkData } from "../../../../Backend/src/ProjectData/localWorkspaceContract";
 import { compareEntityLists, type DocumentChange } from "../documentComparison";
 import { DocumentChangeMarker } from "./DesignDescription";
+import { DetailPanel } from "@a03/workspace-ui";
 
 type ColumnWidths = [number, number, number, number];
 type ActiveColumnResize = { index: number; pointerId: number; startX: number; tableWidth: number; startWidths: ColumnWidths };
@@ -87,7 +88,7 @@ export function DataDetails({ data, previousData, comparisonActive = false, chan
     setColumnWidths(current => resizeColumnPair(current, index, changePercent, minimumPercent));
   };
 
-  return <section className="data-details" aria-label="Data 详情">
+  return <DetailPanel className="data-details" title={data.title}>
     <div className="data-details__description" aria-label="描述">
       <MarkdownView markdown={data.descriptionMarkdown || "暂无描述"}/>
       {comparisonActive&&previousData&&previousData.descriptionMarkdown!==data.descriptionMarkdown?<details className="document-previous-content"><summary>上一版本描述</summary><MarkdownView markdown={previousData.descriptionMarkdown||"暂无描述"}/></details>:null}
@@ -118,5 +119,5 @@ export function DataDetails({ data, previousData, comparisonActive = false, chan
         </tr>;})}</tbody>
       </table></div> : <p className="workbench-empty">尚未定义字段</p>}
     </div>
-  </section>;
+  </DetailPanel>;
 }

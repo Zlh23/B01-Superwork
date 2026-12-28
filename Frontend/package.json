@@ -1,5 +1,5 @@
 {
-  "name": "019-superwork-frontend",
+  "name": "b01-superwork-frontend",
   "version": "1.9.0-alpha",
   "private": true,
   "type": "module",
@@ -22,8 +22,11 @@
     "test": "node Test/run-tests.mjs"
   },
   "dependencies": {
-    "@021/frontend-engine-ui": "file:vendor/021-FAE/Frontend Engine/src/ArchitectureEngine/packages/frontend-engine-ui",
+    "@a04/algorithm": "file:vendor/a04",
+    "@a03/workspace-ui": "file:vendor/a03/a03-workspace-ui-1.0.0.tgz",
     "@modelcontextprotocol/server": "^2.4.0",
+    "@orpc/client": "2.0.0-beta.55",
+    "@orpc/server": "2.0.0-beta.55",
     "mcp-handler": "^2.3.0",
     "next": "16.3.5",
     "react": "19.2.8",

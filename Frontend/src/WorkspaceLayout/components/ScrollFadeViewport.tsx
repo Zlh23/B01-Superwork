@@ -1,7 +1,7 @@
 "use client";
 
 import { forwardRef, type CSSProperties } from "react";
-import { ScrollFadeViewport as FrontendEngineScrollFadeViewport, type ScrollFadeViewportProps } from "@021/frontend-engine-ui";
+import { ScrollFadeViewport as FrontendEngineScrollFadeViewport, type ScrollFadeViewportProps } from "@a03/workspace-ui";
 
 export const ScrollFadeViewport = forwardRef<HTMLDivElement, ScrollFadeViewportProps>(function ScrollFadeViewport(
   { className = "", viewportClassName = "", contentClassName = "", edgeClassName = "", topEdgeClassName = "", bottomEdgeClassName = "", style, ...props },

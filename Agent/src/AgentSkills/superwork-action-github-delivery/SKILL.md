@@ -15,3 +15,7 @@ The project, milestone, and current Plan.
 2. Finish the milestone's tasks and synchronize affected Superwork documents through MCP. Call `complete_project_milestone` to run all relevant Domain tests in one local run. The tool executes identical commands once and adds the conclusion and Run ID to the milestone's tasks.
 3. Before calling the completion tool, ensure the checkout is on `main`, because the tool commits and pushes to the current branch. If the checkout is on another branch, inspect its uncommitted changes and commits relative to `main`; preserve all user changes and move only the intended project work onto `main`. Do not create a branch to stage or deliver the milestone. If branch history diverges or changes cannot be moved safely without overwriting unrelated work, stop before the milestone completion call and ask the user how to resolve the conflict.
 4. After the tests pass, the tool collects all project changes eligible for Git and saves them in one ordinary commit with the milestone title. Verify that the destination is `main` and that the remote contains the commit. Report the commit and destination. Keep Git Tags for explicit version releases.
+
+## Release
+
+When the user requests publication, call `publish_project_release` directly. The Tag preserves the completed milestones and tasks. Verify remote confirmation before treating the local minor version advance and removal of archived records as successful.

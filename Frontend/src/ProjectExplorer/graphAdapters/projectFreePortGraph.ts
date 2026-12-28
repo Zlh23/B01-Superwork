@@ -1,4 +1,4 @@
-import { measureFreePortNodeSize, type FreePortGraph, type FreePortNode, type FreePortNodeEdge } from "@021/frontend-engine-ui";
+import { measureFreePortNodeSize, type FreePortGraph, type FreePortNode, type FreePortNodeEdge } from "@a04/algorithm";
 import type { ProjectGraph } from "../../../../Backend/src/ProjectData/localWorkspaceContract";
 import { DISTRIBUTION_PALETTE, sortByName } from "../displayModel";
 import { environmentFreePortGraph } from "./environmentFreePortGraph";

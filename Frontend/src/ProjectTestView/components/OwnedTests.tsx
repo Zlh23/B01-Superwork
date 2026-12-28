@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import type { TestOwner } from "../../../../Backend/src/ProjectData/acceptanceContract";
 import type { CurrentTestStatus } from "../../../../Backend/src/ProjectValidation/testRunContract";
+import { orpc } from "../../orpc/client";
 
 const labels = { passed: "通过", failed: "失败", review: "待复核", stale: "已过期", untested: "未运行" };
 
@@ -14,9 +15,7 @@ export function OwnedTests({ projectKey, owner, revision }: { projectKey: string
     const controller = new AbortController();
     async function load() {
       try {
-        const response = await fetch("/api/test-runs/current?" + new URLSearchParams({ projectKey }), { signal: controller.signal });
-        if (!response.ok) throw new Error("测试结果读取失败");
-        const next: CurrentTestStatus = await response.json();
+        const next = await orpc.testRuns.current({ projectKey }, { signal: controller.signal }) as CurrentTestStatus;
         if (!controller.signal.aborted) {
           setStatus(next);
           setError("");

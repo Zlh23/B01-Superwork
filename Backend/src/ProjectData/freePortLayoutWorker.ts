@@ -1,8 +1,8 @@
 import { parentPort, workerData } from "node:worker_threads";
 import { layoutFreePortGraphOnBackend } from "./freePortBackendEngine";
-import type { FreePortBounds, FreePortGraph, FreePortLayout, FreePortLayoutSnapshot } from "../../../Frontend/vendor/021-FAE/Frontend Engine/src/Algorithms/graph/freePortLayout";
+import type { FreePortBounds, FreePortGraph, FreePortLayout, FreePortLayoutSnapshot } from "../../../Frontend/vendor/a04/src/Algorithms/graph/freePortLayout";
 import { freePortLayoutCacheKey } from "./freePortLayoutIdentity";
-import { freePortLayoutSnapshotKey } from "../../../Frontend/vendor/021-FAE/Frontend Engine/src/Algorithms/graph/freePortLayout";
+import { freePortLayoutSnapshotKey } from "../../../Frontend/vendor/a04/src/Algorithms/graph/freePortLayout";
 
 type WorkerInput = { graph: FreePortGraph; key: string };
 const input = workerData as WorkerInput;
@@ -61,7 +61,7 @@ try {
   const cacheKey = freePortLayoutCacheKey(input.graph);
   const snapshotKey = freePortLayoutSnapshotKey(input.graph);
   if (cacheKey !== input.key) throw new Error("排队期间图输入已变化，丢弃旧布局任务。");
-  parentPort?.postMessage({ type: "progress", key: cacheKey, progress: { stage: "021 Algorithm B Node.js 完整布局", generation: 0, generations: 1, evaluated: 0, checked: 0, proxyScore: 0, exactCrossings: null, elapsedMs: 0 } });
+  parentPort?.postMessage({ type: "progress", key: cacheKey, progress: { stage: "A04 Algorithm B Node.js 完整布局", generation: 0, generations: 1, evaluated: 0, checked: 0, proxyScore: 0, exactCrossings: null, elapsedMs: 0 } });
   if (!input.graph.nodes.length) throw new Error("不能为没有节点的图保存布局快照。");
   if (!input.graph.edges.length) {
     const layout = layoutWithoutEdges(input.graph);
@@ -84,8 +84,8 @@ try {
         generations: incumbent.generations,
       }),
     );
-    if (result.algorithm !== "B") throw new Error(`预期 021 Algorithm B，实际返回 ${result.algorithm}。`);
-    if (!result.hardValid || result.result.optimized.geometryChecks?.ok !== true) throw new Error("021 Algorithm B 后端布局未通过硬几何约束。");
+    if (result.algorithm !== "B") throw new Error(`预期 A04 Algorithm B，实际返回 ${result.algorithm}。`);
+    if (!result.hardValid || result.result.optimized.geometryChecks?.ok !== true) throw new Error("A04 Algorithm B 后端布局未通过硬几何约束。");
     const snapshot: FreePortLayoutSnapshot = { key: snapshotKey, result: result.result };
     parentPort?.postMessage({ type: "complete", key: cacheKey, snapshot, elapsedMs: result.elapsedMs, scorer: result.gpuDevice, optimizationStopped: false });
   }

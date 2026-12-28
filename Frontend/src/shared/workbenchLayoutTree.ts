@@ -1,15 +1,15 @@
-import type { SplitDefinition } from "./workspaceSplit";
+import type { WorkspaceSplitDefinition } from "@a03/workspace-ui";
 
 export const DIVIDER_SIZE_PX = 8;
 
 /** The tree records the real workbench panes and their split relationships. */
-export const WORKBENCH_LAYOUT_TREE: SplitDefinition = {
+export const WORKBENCH_LAYOUT_TREE: WorkspaceSplitDefinition = {
   id: "workspaceShell",
   axis: "horizontal",
   sizes: [0.31, 0.22, 0.47],
   minSizes: [300, 240, 480],
   cascade: true,
-  labels: ["展示数据", "Domain 内容", "项目里程与文档"],
+  labels: ["展示数据", "Domain 内容", "项目工作区"],
   children: [
     {
       region: "visualData",
@@ -52,19 +52,19 @@ export const WORKBENCH_LAYOUT_TREE: SplitDefinition = {
     {
       region: "rightWorkspace",
       layout: {
-        id: "roadmapReaderSections",
+        id: "projectReader",
         axis: "vertical",
-        sizes: [0.56, 0.44],
-        minSizes: [220, 180],
+        sizes: [1],
+        minSizes: [180],
         cascade: false,
-        labels: ["项目里程", "文档阅读器"],
-        children: [{ region: "roadmap" }, { region: "documentReader" }],
+        labels: ["文档阅读器"],
+        children: [{ region: "documentReader" }],
       },
     },
   ],
 };
 
-export function findSplitDefinition(id: string, node: SplitDefinition = WORKBENCH_LAYOUT_TREE): SplitDefinition | undefined {
+export function findSplitDefinition(id: string, node: WorkspaceSplitDefinition = WORKBENCH_LAYOUT_TREE): WorkspaceSplitDefinition | undefined {
   if (node.id === id) return node;
   for (const child of node.children) {
     if ("id" in child) {

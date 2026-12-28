@@ -3,43 +3,405 @@
   "roadmap": {
     "milestones": [
       {
-        "id": "reader-tabs-by-content",
-        "title": "阅读器标签按内容显示",
-        "details": "右下角文档阅读器根据当前选择内容显示可用的阅读标签。",
+        "id": "prototype-debugging",
+        "title": "复杂故障原型调试",
+        "details": "在 Agent Skills 中明确用户故障报告、原型实验与正式验收的关系。",
         "status": "completed"
       },
       {
-        "id": "project-workflow-onboarding",
-        "title": "项目定位与工作流指南",
-        "details": "将项目定位改为三角入口，并提供独立、面向人和 Agent 的工作流入门指南 overlay。",
-        "status": "completed"
+        "id": "use-orpc",
+        "title": "使用 oRPC",
+        "details": "B01 的前端查询通过 oRPC，操作通过 MCP，状态变化通过 SSE 通知。同步维护 MCP 工具契约与调用方。",
+        "status": "current"
+      },
+      {
+        "id": "adopt-021-ui-controls",
+        "title": "B01 接入 A03 工作台组件",
+        "details": "B01 从 A03 引入布局树、标签、菜单、卡片、详情、展开和按钮控件，保留业务内容及专用扩展。关系图画布与布局算法由 A04 提供。在真实工作区验证交互。",
+        "status": "current"
+      },
+      {
+        "id": "extend-test-run-limit",
+        "title": "延长项目测试运行时限",
+        "details": "把登记测试的全局运行时限从 100 秒提高到 300 秒，并保证 MCP 调用能等到这次运行结束。",
+        "status": "current"
+      },
+      {
+        "id": "project-overview-overlay",
+        "title": "项目说明浮层扩展",
+        "details": "沿用已有项目说明入口和覆盖范围，在浮层集中查看概览、任务、工作流与项目资料，保持架构工作台原有组织。",
+        "status": "current"
+      },
+      {
+        "id": "preserve-project-scope",
+        "title": "保持项目目标完整",
+        "details": "在 Agent 实施流程中明确完整理解用户目标、区分分阶段交付与需求缩水，并通过反方审查检查被遗漏的关键问题。",
+        "status": "current"
+      },
+      {
+        "id": "a01-diagnostics",
+        "title": "接入 A01 日志框架",
+        "details": "开发环境接收与查询",
+        "status": "current"
+      },
+      {
+        "id": "use-a02-delivery",
+        "title": "接入 A02 批量写入",
+        "details": "文档暂存、提交和失败恢复由 A02 负责，验证混合增删改回滚及错误报告",
+        "status": "current"
+      },
+      {
+        "id": "b01-superwork",
+        "title": "迁移 B01 Superwork",
+        "details": "迁移至 B/B01-Superwork，发现两层项目，接入 A04 算法与画布，保持服务和测试可用。",
+        "status": "current"
+      },
+      {
+        "id": "support-i-series-projects",
+        "title": "支持 I 系列项目目录",
+        "details": "允许 Superwork 识别 I 系列项目 ID，并完成 I01 USB/IP Linker 的目录和仓库名称同步。",
+        "status": "current"
       }
     ]
   },
   "launchPlans": {
     "current": {
-      "tag": "alpha-2.17",
+      "tag": "alpha-2.18",
       "summary": "统一测试与原型流程",
       "overview": "alpha-2.10 已发布。alpha-2.11 完成全项目未运行与过期测试自动复测、测试状态层级呈现、文档比较修复、Feature Prototype 特殊测试，以及普通里程碑默认存档到 main。",
       "milestoneIds": [
-        "reader-tabs-by-content",
-        "project-workflow-onboarding"
+        "prototype-debugging",
+        "use-orpc",
+        "adopt-021-ui-controls",
+        "extend-test-run-limit",
+        "project-overview-overlay",
+        "preserve-project-scope",
+        "a01-diagnostics",
+        "use-a02-delivery",
+        "b01-superwork",
+        "support-i-series-projects"
       ],
       "tasks": [
         {
-          "id": "show-reader-tabs-for-available-content",
-          "title": "仅为已有内容显示阅读器标签",
-          "details": "详情始终作为唯一的常驻阅读器标签。选择左侧源码文件时，文件内容在详情区域呈现，不设置单独的源码标签；测试和原型标签仅在当前选择存在对应内容时显示。切换元素后若当前模式不可用则回到详情。",
+          "id": "debug-from-contract",
+          "title": "从用户报告和正确行为设计调试原型",
+          "details": "新增调试动作并接入路由、实现与性能调查，更新原型说明和覆盖测试。",
           "milestoneIds": [
-            "reader-tabs-by-content"
+            "prototype-debugging"
           ],
           "acceptanceCriteria": [
-            "阅读器只显示详情、测试、原型三类标签，不出现源码标签。",
-            "详情标签始终显示；选择源码文件时其内容显示在详情区域。",
-            "测试标签仅在当前 Feature 或 Interface 有登记测试时显示。",
-            "原型标签仅在当前选中 Feature 有原型内容时显示。",
-            "切换当前元素后，测试或原型模式若不可用则自动回到详情，且 URL reader 状态同步。",
-            "未选择源码文件时不进入源码阅读模式。"
+            "接受用户报告，按代码与正确行为定位复杂问题，允许直接修复简单问题。",
+            "原型有可判定条件、真实输入和正式入口验收，路由与安装可用。"
+          ],
+          "status": "completed",
+          "relatedDocuments": [
+            {
+              "kind": "domain",
+              "id": "agent-skills"
+            }
+          ],
+          "testTargets": [
+            {
+              "kind": "domain",
+              "id": "agent-skills"
+            },
+            {
+              "kind": "domain",
+              "id": "project-data"
+            }
+          ],
+          "acceptanceEvidence": [
+            "任务测试全部通过。Run ID b121d712-f69e-4ba2-b5b7-812dab44940b",
+            "里程碑本机验收通过。Run ID 686b801a-e9d2-4525-b3d7-e0be98a2f421"
+          ]
+        },
+        {
+          "id": "orpc-dependency-pilot",
+          "title": "引入 oRPC 并验证调用链",
+          "details": "锁定兼容依赖版本，在 Backend 与 Frontend 验证 oRPC 接入。通过 Roadmap 读取同一数据，并验证 MCP 与 HTTP 调用的参数校验和错误行为。",
+          "milestoneIds": [
+            "use-orpc"
+          ],
+          "acceptanceCriteria": [
+            "安装锁文件依赖后 Backend 与 Frontend 类型检查成功。",
+            "MCP 与 oRPC 查询针对同一测试项目返回一致里程碑 ID 与状态。",
+            "错误参数得到明确失败结果，网络访问限制继续有效。"
+          ],
+          "status": "completed",
+          "relatedDocuments": [
+            {
+              "kind": "domain",
+              "id": "project-data"
+            }
+          ],
+          "testTargets": [
+            {
+              "kind": "domain",
+              "id": "project-data"
+            }
+          ],
+          "acceptanceEvidence": [
+            "Backend and Frontend TypeScript checks pass; real MCP and oRPC Roadmap reads agree and invalid MCP input is rejected.",
+            "Final full project run passed 29/29. Run ID c8dfa4f9-7a98-4bbd-91a6-2c05162f8ba7."
+          ]
+        },
+        {
+          "id": "orpc-contracts",
+          "title": "统一业务契约与错误处理",
+          "details": "梳理 ProjectData 和 ProjectValidation 的路由、工具、调用方与结果字段，建立统一校验、契约和错误映射。",
+          "milestoneIds": [
+            "use-orpc"
+          ],
+          "acceptanceCriteria": [
+            "读写入口共享输入校验与业务错误分类。",
+            "覆盖正常输入、缺失字段、未知项目与冲突写入。",
+            "失败写入不改变数据，MCP 只注册明确选定的工具。"
+          ],
+          "status": "completed",
+          "relatedDocuments": [
+            {
+              "kind": "domain",
+              "id": "project-data"
+            },
+            {
+              "kind": "domain",
+              "id": "project-validation"
+            }
+          ],
+          "testTargets": [
+            {
+              "kind": "domain",
+              "id": "project-data"
+            },
+            {
+              "kind": "domain",
+              "id": "project-validation"
+            }
+          ],
+          "acceptanceEvidence": [
+            "Strict oRPC inputs and MCP registrar schemas validated; negative input, conflict and failure cases are covered by project tests.",
+            "Final full project run passed 29/29. Run ID c8dfa4f9-7a98-4bbd-91a6-2c05162f8ba7."
+          ]
+        },
+        {
+          "id": "orpc-mcp-migration",
+          "title": "迁移 MCP 工具及调用方",
+          "details": "通过 oRPC MCP 注册能力发布工具并采用结构化输出。迁移 Roadmap UI、发布脚本、Agent Skills 与相关测试的响应处理。",
+          "milestoneIds": [
+            "use-orpc"
+          ],
+          "acceptanceCriteria": [
+            "Agent 代理和发布脚本直连均可发现并调用工具。",
+            "Roadmap 工具调用后页面显示回读状态或明确错误。",
+            "发布脚本成功和失败回执处理通过隔离验证。",
+            "MCP 工具参数输出与 Skills 一致。"
+          ],
+          "status": "completed",
+          "relatedDocuments": [
+            {
+              "kind": "domain",
+              "id": "project-data"
+            },
+            {
+              "kind": "domain",
+              "id": "agent-skills"
+            }
+          ],
+          "testTargets": [
+            {
+              "kind": "domain",
+              "id": "project-data"
+            },
+            {
+              "kind": "domain",
+              "id": "agent-skills"
+            }
+          ],
+          "acceptanceEvidence": [
+            "MCP exposes the selected request/response router procedures with structured results; SSE subscriptions are excluded from MCP tools.",
+            "Final full project run passed 29/29. Run ID c8dfa4f9-7a98-4bbd-91a6-2c05162f8ba7."
+          ]
+        },
+        {
+          "id": "orpc-http-migration",
+          "title": "迁移 HTTP 查询与报告接收",
+          "details": "前端读取改用 oRPC 客户端，测试结果发送器与报告接收端同步迁移。",
+          "milestoneIds": [
+            "use-orpc"
+          ],
+          "acceptanceCriteria": [
+            "项目、源码、文档比较、布局缓存、Roadmap 历史和测试结果查询可用。",
+            "测试报告可上传，并按同一 Run ID 查询列表、当前状态和详情。",
+            "无效报告及不可用数据返回明确错误。"
+          ],
+          "status": "completed",
+          "relatedDocuments": [
+            {
+              "kind": "domain",
+              "id": "project-data"
+            },
+            {
+              "kind": "domain",
+              "id": "project-validation"
+            }
+          ],
+          "testTargets": [
+            {
+              "kind": "domain",
+              "id": "project-data"
+            },
+            {
+              "kind": "domain",
+              "id": "project-validation"
+            }
+          ],
+          "acceptanceEvidence": [
+            "Frontend query callers and test report ingestion use oRPC; legacy query REST routes are no longer dispatched by Backend.",
+            "Final full project run passed 29/29. Run ID c8dfa4f9-7a98-4bbd-91a6-2c05162f8ba7."
+          ]
+        },
+        {
+          "id": "orpc-sse-migration",
+          "title": "迁移 SSE 事件通知",
+          "details": "使用 oRPC 事件流提供项目目录和项目状态通知，保留初始快照、变更事件、断线恢复刷新与取消订阅。",
+          "milestoneIds": [
+            "use-orpc"
+          ],
+          "acceptanceCriteria": [
+            "源端变化触发工作台对应区域刷新。",
+            "重连后的快照让最新状态自动可见。",
+            "切换项目或关闭工作台后取消订阅，旧事件不污染当前视图。"
+          ],
+          "status": "completed",
+          "relatedDocuments": [
+            {
+              "kind": "domain",
+              "id": "project-data"
+            }
+          ],
+          "testTargets": [
+            {
+              "kind": "domain",
+              "id": "project-data"
+            }
+          ],
+          "acceptanceEvidence": [
+            "Tests cover ready handling, file change delivery, workspace refresh, reconnect snapshot refresh, and cancellation after project switch.",
+            "Final full project run passed 29/29. Run ID c8dfa4f9-7a98-4bbd-91a6-2c05162f8ba7."
+          ]
+        },
+        {
+          "id": "orpc-end-to-end",
+          "title": "联测并更新项目接入资料",
+          "details": "更新测试、Agent Skills 和接口说明，检查全部调用方并完成端到端验证。",
+          "milestoneIds": [
+            "use-orpc"
+          ],
+          "acceptanceCriteria": [
+            "Agent 修改、SSE 通知、oRPC 回读和人工核验流程通过。",
+            "全部项目未运行、过期或失败的登记测试通过。",
+            "安装后的 MCP 工具清单与现行 Skills 契约一致。"
+          ],
+          "status": "completed",
+          "relatedDocuments": [
+            {
+              "kind": "domain",
+              "id": "project-data"
+            },
+            {
+              "kind": "domain",
+              "id": "project-validation"
+            },
+            {
+              "kind": "domain",
+              "id": "agent-skills"
+            }
+          ],
+          "testTargets": [
+            {
+              "kind": "domain",
+              "id": "project-data"
+            },
+            {
+              "kind": "domain",
+              "id": "project-validation"
+            },
+            {
+              "kind": "domain",
+              "id": "agent-skills"
+            }
+          ],
+          "acceptanceEvidence": [
+            "Backend/Frontend typechecks pass; real MCP tools/list/call and oRPC queries pass; all registered project tests pass.",
+            "Final full project run passed 29/29. Run ID c8dfa4f9-7a98-4bbd-91a6-2c05162f8ba7."
+          ]
+        },
+        {
+          "id": "document-orpc-and-merge-agent-environment",
+          "title": "补齐 oRPC 接入约定并合并 Agent 环境",
+          "details": "让项目启动资料明确 oRPC 的安装依赖、RPC 查询边界及与 MCP 操作、SSE 事件的分工；移除重复的 external-agent 外部环境，将 Agent 相关接口调用关系归入现有 Agent Environment 的 AgentSkills Domain。",
+          "milestoneIds": [
+            "use-orpc"
+          ],
+          "acceptanceCriteria": [
+            "Project 启动说明与 install-and-connect 工作流明确列出 oRPC 依赖、/api/rpc、前端查询使用 oRPC、业务操作使用 MCP、事件订阅使用 SSE，并与当前代码一致。",
+            "Project 图中不再存在 external-agent 外部 Environment；superwork-mcp-api 和 project-validation-test-runs 的调用方指向 Agent Environment 中的 agent-skills Domain。",
+            "project-test-runner 等独立外部环境及其他现有工作流记录保留。",
+            "相关 Backend、Frontend 和 AgentSkills 的登记测试通过，完整项目 unfinished 测试通过。"
+          ],
+          "status": "completed",
+          "relatedDocuments": [
+            {
+              "kind": "interface",
+              "domainId": "project-data",
+              "id": "frontend-backend-http-api"
+            },
+            {
+              "kind": "interface",
+              "domainId": "project-data",
+              "id": "superwork-mcp-api"
+            },
+            {
+              "kind": "interface",
+              "domainId": "project-validation",
+              "id": "project-validation-test-runs"
+            },
+            {
+              "kind": "domain",
+              "id": "agent-skills"
+            }
+          ],
+          "testTargets": [
+            {
+              "kind": "domain",
+              "id": "project-data"
+            },
+            {
+              "kind": "domain",
+              "id": "project-explorer"
+            },
+            {
+              "kind": "domain",
+              "id": "agent-skills"
+            }
+          ],
+          "acceptanceEvidence": [
+            "任务测试全部通过。Run ID fa9da15f-9f2b-4efa-b8a5-9d5e0b3cd383"
+          ]
+        },
+        {
+          "id": "integrate-latest-021-controls",
+          "title": "接入 021 最新控件并替换 019 重复实现",
+          "details": "更新 019 的 021 子模块到当前无 Tag 的 021 版本，移除对低层 Splitter/WorkspaceSplit 的直接依赖；在工作台、计划、数据与 Feature 详情中逐步使用 021 WorkspaceLayoutProvider/Tree、Tabs、SelectableCard、DetailPanel、Disclosure 和 ActionButton，保持 019 业务交互和样式。",
+          "milestoneIds": [
+            "adopt-021-ui-controls"
+          ],
+          "acceptanceCriteria": [
+            "019 vendor 子模块指向当前 021 新版提交，package lock 可解析并使用新增控件，无需 Git Tag。",
+            "019 的布局适配层只依赖 021 的 WorkspaceLayoutProvider 与 WorkspaceLayoutTree，不再直接导入 WorkspaceSplit 或 WorkspaceResizeDivider。",
+            "计划 Tab 与阅读器 Tab 使用 021 Tabs；Data/Feature 选择卡片使用 021 SelectableCard；详情容器使用 021 DetailPanel；适合的补充内容使用 021 Disclosure；通用动作按钮使用 021 ActionButton。",
+            "保留 019 当前业务状态、焦点/键盘行为、URL 状态、工作区持久化尺寸和自定义图表覆盖层，不迁移为虚构演示行为。",
+            "019 Frontend TypeScript 检查、相关真实浏览器测试及项目登记的未完成测试全部通过；运行中的真实前端能够加载这些控件。"
           ],
           "status": "completed",
           "relatedDocuments": [
@@ -48,14 +410,50 @@
               "id": "workspace-layout"
             },
             {
-              "kind": "feature",
-              "domainId": "workspace-layout",
-              "id": "multi-column-workbench"
+              "kind": "domain",
+              "id": "project-explorer"
             },
             {
-              "kind": "feature",
-              "domainId": "project-explorer",
-              "id": "source-tree-reader"
+              "kind": "domain",
+              "id": "project-test-view"
+            }
+          ],
+          "testTargets": [
+            {
+              "kind": "domain",
+              "id": "workspace-layout"
+            },
+            {
+              "kind": "domain",
+              "id": "project-explorer"
+            },
+            {
+              "kind": "domain",
+              "id": "project-test-view"
+            }
+          ],
+          "acceptanceEvidence": [
+            "任务测试全部通过。Run ID 496d7586-168d-413d-82b3-1ffb90fd5e56"
+          ]
+        },
+        {
+          "id": "reader-tabs-focus-layout",
+          "title": "修复阅读器 Tab 栏与焦点提示布局",
+          "details": "阅读器详情区继续占满 Tab 栏下方空间；“关于当前焦点”提示与 Tab 共用同一顶栏，显示在右侧。",
+          "milestoneIds": [
+            "adopt-021-ui-controls"
+          ],
+          "acceptanceCriteria": [
+            "阅读器 Tabs 纵向占满右侧工作区，Tab 内容面板在顶栏下方填满剩余宽高。",
+            "阅读焦点提示与 Tab 列表显示在同一行右侧，不占用、不压缩详情内容区的独立行或空间。",
+            "桌面实际浏览器确认 Feature 详情及其展开内容完整铺满面板，Tab 切换及键盘行为正常。",
+            "019 TypeScript 检查和登记的未完成测试通过。"
+          ],
+          "status": "completed",
+          "relatedDocuments": [
+            {
+              "kind": "domain",
+              "id": "workspace-layout"
             }
           ],
           "testTargets": [
@@ -65,27 +463,121 @@
             }
           ],
           "acceptanceEvidence": [
-            "任务测试全部通过。Run ID 400eb822-c952-4812-a68d-f9fb75d735ce",
-            "任务测试全部通过。Run ID da81af08-c316-4a75-a7dc-5a9b60314ae9",
-            "里程碑本机验收通过。Run ID cc213e09-3568-4ad3-aec4-399b3b84870d"
+            "任务测试全部通过。Run ID 1ec25857-25fa-4bd0-b5b6-d5d939216336"
           ]
         },
         {
-          "id": "add-project-workflow-guide-overlay",
-          "title": "添加项目工作流指南 overlay",
-          "details": "将项目图中的项目定位卡片入口改成三角形标记；点击后覆盖左侧展示数据与 Domain 内容两列。Overlay 左上呈现原项目定位，左下列出独立维护的项目工作流指南，右侧显示所选指南 Markdown 说明。工作流内容面向人和 Agent 快速上手，承载原 README 与 Agent Markdown 的主要入门说明。",
+          "id": "adopt-021-dark-theme-with-domain-colors",
+          "title": "将 021 暗色主题接入 019",
+          "details": "使 021 UI 包提供与 019 现有深色配色一致的语义主题与宿主覆写接口；019 引用该主题，复用统一暗色表面与控件状态，并保留 Domain 色作为强调色。",
           "milestoneIds": [
-            "project-workflow-onboarding"
+            "adopt-021-ui-controls"
           ],
           "acceptanceCriteria": [
-            "项目定位在 ProjectGraph 中以三角形入口显示；打开后 overlay 准确覆盖左侧展示数据和 Domain 内容两列，不遮挡右侧项目里程与阅读器。",
-            "Overlay 内项目定位内容位于左上，独立工作流指南列表位于左下，所选工作流的文字说明位于右侧。",
-            "工作流指南有独立于 Roadmap/任务的项目级数据契约，可通过 Superwork 项目文档工作流维护；列表与描述不从 Plan 任务拼装。",
-            "至少为 019 Superwork 提供能指导人和 Agent 快速开始、理解 Plan 任务、实现与测试变更、完成里程碑和发布的工作流说明。",
-            "键盘与指针均可打开、选择、关闭 Overlay；窄视口下内容可读且面板不溢出。"
+            "021 导出可复用的暗色主题 CSS 和语义控件颜色变量，允许宿主以 Domain 色覆盖强调色。",
+            "021 的控件与工作台示例使用暗色主题，滚动条透明度按独立透明度 token 控制。",
+            "019 引用包含主题导出的 021 main 提交，并在其前端应用主题，同时保留现有 Domain 强调色。",
+            "019 实际前端可加载，详情阅读器区域布局不受主题接入影响。",
+            "021 主题测试及 019 前端 TypeScript 检查和登记的目标测试通过。"
           ],
           "status": "completed",
           "relatedDocuments": [
+            {
+              "kind": "domain",
+              "id": "workspace-layout"
+            },
+            {
+              "kind": "domain",
+              "id": "project-explorer"
+            }
+          ],
+          "testTargets": [
+            {
+              "kind": "domain",
+              "id": "workspace-layout"
+            },
+            {
+              "kind": "domain",
+              "id": "project-explorer"
+            }
+          ],
+          "acceptanceEvidence": [
+            "任务测试全部通过。Run ID 429c6eb3-f4be-4746-91ca-a4801eaa5096"
+          ]
+        },
+        {
+          "id": "raise-project-test-run-limit",
+          "title": "将项目测试全局时限改为 300 秒",
+          "details": "run_project_tests 与 complete_project_task 当前受 MAX_RUN_MS=100000 限制，较长项目的完成验收会被提前取消。将默认全局时限改为 300 秒，并同步 MCP 路由与 HTTP 服务超时，避免 120 秒路由时限先截断。单条测试 75 秒时限保持不变。",
+          "milestoneIds": [
+            "extend-test-run-limit"
+          ],
+          "acceptanceCriteria": [
+            "run_project_tests 与 complete_project_task 的默认全局运行时限为 300 秒。",
+            "MCP /api/mcp 调用可持续到该全局时限，不被 120 秒路由时限截断。",
+            "单条测试默认 75 秒时限保持不变。",
+            "项目登记的未完成测试通过。"
+          ],
+          "status": "completed",
+          "relatedDocuments": [
+            {
+              "kind": "domain",
+              "id": "project-validation"
+            },
+            {
+              "kind": "interface",
+              "domainId": "project-validation",
+              "id": "project-validation-test-runs"
+            },
+            {
+              "kind": "feature",
+              "domainId": "project-validation",
+              "id": "automated-test-run-reporting"
+            }
+          ],
+          "testTargets": [
+            {
+              "kind": "domain",
+              "id": "project-validation"
+            }
+          ],
+          "acceptanceEvidence": [
+            "任务测试全部通过。Run ID 2dc68b2d-719c-48d3-8738-28a39298dcf8",
+            "默认全局测试时限改为 300 秒，单条测试仍为 75 秒；MCP 路由 maxDuration 改为 300，Backend HTTP 请求超时改为 330 秒。Backend typecheck 通过；executor 超时用例通过。Backend 已按 systemd 服务重启。unfinished Run ID 8bebd550-fb6a-4200-8088-ffe9e283f14a 通过 8/8；complete_project_task Run ID 2dc68b2d-719c-48d3-8738-28a39298dcf8 通过 2/2。"
+          ]
+        },
+        {
+          "id": "expand-project-workflow-overlay",
+          "title": "将概览、任务、工作流与资料接入项目说明浮层",
+          "details": "按用户选定的第二版交互原型，在正式工作台扩展现有项目说明浮层，接入各项目真实记录、测试证据与只读 Git 归档预览，保留右侧工作区和原架构交互。",
+          "milestoneIds": [
+            "project-overview-overlay"
+          ],
+          "acceptanceCriteria": [
+            "现有按钮和 Esc 打开或关闭，覆盖左中两栏，关闭不改变底层架构焦点；原右侧里程碑与阅读器继续独立可用。",
+            "概览、任务、工作流、资料基于当前项目数据；任务支持在右侧打开及定位关联文档，保留完整工作流 Markdown 和空态。",
+            "登记测试和原生测试明细分开呈现，归档范围取自真实工作区，只读且能处理无 Git、无证据与切换项目。",
+            "完成前后端类型检查、登记回归及实际工作台交互验证。"
+          ],
+          "status": "completed",
+          "relatedDocuments": [
+            {
+              "kind": "feature",
+              "domainId": "project-explorer",
+              "id": "project-workflow-guides"
+            },
+            {
+              "kind": "feature",
+              "domainId": "workspace-layout",
+              "id": "roadmap-window"
+            },
+            {
+              "kind": "interface",
+              "domainId": "project-data",
+              "id": "frontend-backend-http-api"
+            }
+          ],
+          "testTargets": [
             {
               "kind": "domain",
               "id": "workspace-layout"
@@ -97,6 +589,32 @@
             {
               "kind": "domain",
               "id": "project-data"
+            }
+          ],
+          "acceptanceEvidence": [
+            "实施完成。前后端 TypeScript 类型检查通过；浮层、任务和资料交互及归档预览定向回归 17/17 通过。2026-12-26 全项目登记测试 29/29 通过，Run ID 7bb0b62a-95db-40a0-9a20-4e0c640c762d。归档预览覆盖重命名、Unicode 路径、未暂存/已暂存改动、无 Git、父级 Git 拒绝与空仓库。Frontend lint 仍报告 DocumentWorkbench 中既有阅读器状态同步 useEffect 规则错误。",
+            "任务测试全部通过。Run ID d95fbd42-b62a-4632-a441-48c2701ad8f7"
+          ]
+        },
+        {
+          "id": "remove-home-milestone-panel",
+          "title": "从主页移除重复的项目里程碑面板",
+          "details": "项目说明浮层已汇集概览和 Plan 任务。主页右侧当前仍并列显示项目里程碑筛选与卡片列表，移除此面板并调整阅读器区域占用右侧工作区。",
+          "milestoneIds": [
+            "project-overview-overlay"
+          ],
+          "acceptanceCriteria": [
+            "主页不再呈现项目里程碑状态筛选或里程碑卡片，文档阅读器使用原里程碑区释放出的空间。",
+            "项目说明浮层仍可查看完整任务、验收信息及工作流，任务仍能在右侧阅读器定位。",
+            "原架构、Domain、Environment 交互保持可用，窄布局与工作区项目切换无空白或焦点残留。",
+            "前后端类型检查、相关工作台回归和登记任务测试通过。"
+          ],
+          "status": "completed",
+          "relatedDocuments": [
+            {
+              "kind": "feature",
+              "domainId": "workspace-layout",
+              "id": "roadmap-window"
             },
             {
               "kind": "feature",
@@ -106,7 +624,7 @@
             {
               "kind": "feature",
               "domainId": "project-explorer",
-              "id": "project-environment-diagrams"
+              "id": "project-workflow-guides"
             }
           ],
           "testTargets": [
@@ -117,6 +635,466 @@
             {
               "kind": "domain",
               "id": "project-explorer"
+            }
+          ],
+          "acceptanceEvidence": [
+            "已移除主页里程碑筛选和卡片，将右侧项目工作区布局改为单一文档阅读器。实际浏览器 AX 页面确认主页只有项目工具栏与阅读器，浮层保留任务分组和任务详情。Frontend 定向工作台与布局回归 38/38 通过；Frontend 类型检查通过。",
+            "任务测试全部通过。Run ID fda0e40d-8667-49c4-a0e1-e6480af7e4eb"
+          ]
+        },
+        {
+          "id": "preserve-complete-project-scope",
+          "title": "防止实施过程默认缩减项目目标",
+          "details": "结合长期维护原则与认知反方审查，调整实现流程和源代码变更 Skill，防止把分阶段工作误当成可以缩减最终目标；同步项目工作流说明和 Skill 覆盖检查。",
+          "milestoneIds": [
+            "preserve-project-scope"
+          ],
+          "acceptanceCriteria": [
+            "实现开始前先从用户目标、现状、项目约束和验收标准还原完整目标与关键流程，不自行把完整请求解释成 MVP 或仅 happy path。",
+            "明确分阶段实现只调整交付顺序；任何延期、排除或降级都需有用户授权或由约束明确推出，并保留未完成项及其影响。",
+            "方案在实施前检查主路径、替代/失败路径、数据与接口、权限/安全、集成边界和维护影响；只纳入与目标或证据相关的工作，避免用反过度设计为由省略关键需求。",
+            "superwork-flow-implementation、superwork-action-source-change 和 implement-and-verify 项目流程说明职责一致，现有用户修改得到保留。",
+            "Agent Skills 覆盖测试断言关键规则；项目未运行、过期、失败登记测试全部通过；Skill 副本刷新状态如实报告。"
+          ],
+          "status": "completed",
+          "relatedDocuments": [
+            {
+              "kind": "domain",
+              "id": "agent-skills"
+            }
+          ],
+          "testTargets": [
+            {
+              "kind": "domain",
+              "id": "project-data"
+            }
+          ],
+          "acceptanceEvidence": [
+            "任务测试全部通过。Run ID 1f72f3cf-c332-4ec8-a789-b97184937640"
+          ]
+        },
+        {
+          "id": "embed-a01",
+          "title": "嵌入 A01 接收端及 MCP 查询",
+          "details": "后端接收事件，运行器发送测试结果，agent 按游标、traceId 和 runId 读取。",
+          "milestoneIds": [
+            "a01-diagnostics"
+          ],
+          "acceptanceCriteria": [
+            "现有 MCP 支持按项目检索和增量读取",
+            "测试输出与状态关联运行 ID，接收异常不阻断测试"
+          ],
+          "status": "completed",
+          "relatedDocuments": [
+            {
+              "kind": "domain",
+              "id": "project-validation"
+            }
+          ],
+          "testTargets": [
+            {
+              "kind": "domain",
+              "id": "project-validation"
+            }
+          ],
+          "acceptanceEvidence": [
+            "A01 v1.0.0 Node 包已锁定。Backend tsc 通过。9 项 unfinished 测试全部通过，Run ID 3461740d-b614-4c93-9386-93cdd8885e05。重启 019 后端后 /health ready，9664/api/mcp 已列出 query_diagnostics，9671 在本机监听。内存 MCP 实测 Run ID 查询、事件详情与敏感字段遮盖通过。",
+            "任务测试全部通过。Run ID 21b8f0d3-5b17-4999-9cdd-b407a235c6fa"
+          ]
+        },
+        {
+          "id": "a01-loopback-and-lan-ingestion",
+          "title": "同时开放 A01 本机与局域网入口",
+          "details": "当前 .env.local 让 A01 只绑定工作站 LAN 地址，项目发送端默认 127.0.0.1 因而无法送达本机 receiver。为同一 A01 receiver 增加 loopback listener 与受 bearer token 保护的 LAN listener；仅本机可查询，LAN 只可上报。",
+          "milestoneIds": [
+            "use-orpc"
+          ],
+          "acceptanceCriteria": [
+            "A01 在配置的本机 loopback 和 LAN 地址的同一端口接收事件，二者写入同一数据库。",
+            "/a01/query 只在 loopback 可用；LAN listener 只开放 /a01/events，要求 Bearer token；019 MCP、oRPC 和 SSE 仍不暴露到 LAN。",
+            "本机项目默认 A01_URL=http://127.0.0.1:9671 可上报，Windows LAN 项目使用配置的局域网 URL 与 token 可上报。",
+            "自动测试覆盖双 listener、LAN query 拒绝、LAN token 校验及事件由本机查询读回；ProjectValidation Domain 测试通过。"
+          ],
+          "status": "completed",
+          "relatedDocuments": [
+            {
+              "kind": "domain",
+              "id": "project-validation"
+            },
+            {
+              "kind": "interface",
+              "domainId": "project-validation",
+              "id": "test-report-ingress"
+            }
+          ],
+          "testTargets": [
+            {
+              "kind": "domain",
+              "id": "project-validation"
+            }
+          ],
+          "acceptanceEvidence": [
+            "任务测试全部通过。Run ID 84246265-bfc5-475e-a17c-de87e7ed1d57",
+            "2026-12-26 本机服务重启后观察到 127.0.0.1:9671 与 192.168.1.36:9671 同时监听；本机 /a01/query 返回 200，LAN query 返回 403。使用实际 A01 Sender（Bearer token 仅存在内存中）向 LAN 上报 error 和向 loopback 上报 warning，随后本机 query 均读回对应 projectId/source/level 事件。",
+            "2026-12-26 运行中服务实测：未认证 LAN POST /a01/events 返回 401，随后 loopback query 返回 200 且未存入该 eventId；LAN query 返回 403。",
+            "2026-12-26 本机令牌轮换并重启后再次实测：未认证 LAN POST=401；LAN query=403；使用轮换后的令牌 LAN POST=200；loopback query=200 并读回对应 error 事件。令牌值未记录。"
+          ]
+        },
+        {
+          "id": "repair-invalid-roadmap-via-mcp",
+          "title": "允许 MCP 原子修复旧 Roadmap",
+          "details": "当前 apply_project_roadmap_patch 在 JSON Patch 应用前先解析旧 Roadmap，因此无法使用 root replacement 修复包含旧状态值的文档。调整 MCP 写入契约，使受支持的完整替换操作可在不直写 .Superwork 文件的前提下校验并原子修复旧 Roadmap；保留并验证未变更数据。",
+          "milestoneIds": [
+            "a01-diagnostics"
+          ],
+          "acceptanceCriteria": [
+            "MCP 提供受支持的原子完整替换路径，可以把含旧状态值的 Roadmap 文档修复为当前 Schema。",
+            "修复过程中保留所有未变更的 Roadmap、任务、验收证据和当前 Plan 字段。",
+            "有效文档正常 patch 行为不变；新增测试覆盖旧文档 root replacement 成功、无效 replacement 被拒绝和普通更新路径。",
+            "全项目登记测试通过，MCP read_project_roadmap 与后续 apply_project_roadmap_changes 可读写修复后的示例项目。"
+          ],
+          "status": "completed",
+          "relatedDocuments": [
+            {
+              "kind": "domain",
+              "id": "project-data"
+            },
+            {
+              "kind": "domain",
+              "id": "project-validation"
+            },
+            {
+              "kind": "interface",
+              "domainId": "project-data",
+              "id": "superwork-mcp-api"
+            }
+          ],
+          "testTargets": [
+            {
+              "kind": "domain",
+              "id": "project-validation"
+            }
+          ],
+          "acceptanceEvidence": [
+            "通过运行中的 Superwork MCP 验证：020-linux-usbip-bridge 的旧 Roadmap 含状态 `in_progress`，提交完整根替换将两个状态纠正为 `current` 后返回成功；MCP read_project_roadmap 随即可读，任务正文、接受证据及 Plan 其余字段保留，后续任务登记也成功。",
+            "增加 root replacement repair、invalid replacement reject、task completion gate 保留和常规 ID 更新回归测试。`npm test` 2/2 通过，`npm run typecheck` 通过；全项目 Superwork unfinished Run `8366e625-323c-4547-ada8-cd57a1b86d23` 18/18 passed。",
+            "任务测试全部通过。Run ID 3d5cf6b1-3027-445e-91cd-d63eca195031"
+          ]
+        },
+        {
+          "id": "use-a02",
+          "title": "接入 A02 批量写入",
+          "details": "文档暂存、提交和失败恢复由 A02 负责，验证混合增删改回滚及错误报告",
+          "milestoneIds": [
+            "use-a02-delivery"
+          ],
+          "acceptanceCriteria": [
+            "文档暂存、提交和失败恢复由 A02 负责，验证混合增删改回滚及错误报告"
+          ],
+          "status": "completed",
+          "relatedDocuments": [],
+          "testTargets": [
+            {
+              "kind": "domain",
+              "id": "project-data"
+            }
+          ],
+          "acceptanceEvidence": [
+            "后端接入 @a02/filekit 1.0.0；文档写入与图适配定向 14/14，独立目录安装与构建通过。",
+            "任务测试全部通过。Run ID 4d796491-5258-4b12-b55f-16b46adaa5ce"
+          ]
+        },
+        {
+          "id": "use-a03",
+          "title": "迁移 A03 通用界面",
+          "details": "通用控件及布局使用 A03，图画布和算法由 021 提供，构建和回归验证",
+          "milestoneIds": [
+            "adopt-021-ui-controls"
+          ],
+          "acceptanceCriteria": [
+            "通用控件及布局使用 A03，图画布和算法由 021 提供，构建和回归验证"
+          ],
+          "status": "completed",
+          "relatedDocuments": [],
+          "testTargets": [
+            {
+              "kind": "domain",
+              "id": "workspace-layout"
+            },
+            {
+              "kind": "domain",
+              "id": "project-explorer"
+            }
+          ],
+          "acceptanceEvidence": [
+            "工作台使用 @a03/workspace-ui 1.0.0，021 子模块 e692e02 仅提供图画布和算法。独立构建通过。",
+            "任务测试全部通过。Run ID 23272bbd-78a3-4178-9c16-e53f0c83ea4d",
+            "外部接口拆分到 A02、A03 和 021。检查八个接口与调用域。布局复测按 snapshotAvailable 检查计算期间已持久化的中间快照，仍逐项验证 key 和几何约束。浏览器打开 019 项目显示图画布、工作台与 19 项菜单。",
+            "任务测试全部通过。Run ID 670fbc70-6646-4655-90a7-a87c40a4bc05"
+          ]
+        },
+        {
+          "id": "b01-superwork",
+          "title": "迁移 B01 Superwork",
+          "details": "迁移至 B/B01-Superwork，发现两层项目，接入 A04 算法与画布，保持服务和测试可用。",
+          "milestoneIds": [
+            "b01-superwork"
+          ],
+          "acceptanceCriteria": [
+            "迁移至 B/B01-Superwork，发现两层项目，接入 A04 算法与画布，保持服务和测试可用。"
+          ],
+          "status": "completed",
+          "relatedDocuments": [],
+          "testTargets": [
+            {
+              "kind": "domain",
+              "id": "project-data"
+            },
+            {
+              "kind": "domain",
+              "id": "project-explorer"
+            },
+            {
+              "kind": "domain",
+              "id": "workspace-layout"
+            }
+          ],
+          "acceptanceEvidence": [
+            "B/B01-Superwork 使用 vendor/a04 独立包，目录发现、路径限制、MCP 和图画布定向测试通过 25 项。隔离安装和生产构建通过，浏览器验证项目列表和项目图。",
+            "任务测试全部通过。Run ID d2afecef-d073-4e80-9dc3-b773153ad90d"
+          ]
+        },
+        {
+          "id": "recursive-project-picker",
+          "title": "按两层目录发现和选择项目",
+          "details": "只列出工作区根目录项目和一级文件夹内的项目。前端支持展开文件夹、切换项目及自动刷新。",
+          "milestoneIds": [
+            "b01-superwork"
+          ],
+          "acceptanceCriteria": [
+            "根项目和一级文件夹下的项目可发现，第三层不可见。项目内部停止，跳过符号链接，目录变更后刷新。",
+            "下拉可以展开或收起文件夹，选择项目后加载正确快照，同名目录可区分。"
+          ],
+          "status": "completed",
+          "relatedDocuments": [],
+          "testTargets": [
+            {
+              "kind": "domain",
+              "id": "project-data"
+            },
+            {
+              "kind": "domain",
+              "id": "project-explorer"
+            },
+            {
+              "kind": "domain",
+              "id": "workspace-layout"
+            }
+          ],
+          "acceptanceEvidence": [
+            "工作区按两层扫描，根项目和一级文件夹内的项目进入清单，目录变更重新扫描。前端支持按文件夹展开、键盘导航与项目切换。18 项定向测试通过，覆盖跳过第三层、同名键、符号链接、目录监听和选择。Chromium 验证从 004 展开 B、选择 B01、重新打开后定位当前项及返回 004。",
+            "任务测试全部通过。Run ID 03ae78a9-4a96-4177-acb6-fa4d9fd6e84c"
+          ]
+        },
+        {
+          "id": "group-a-public-libraries",
+          "title": "A 目录公共库迁移与文档同步",
+          "details": "完成 A01–A04 移入 A/、B01 两层项目发现与初始化、公共库 Superwork 文档及依赖同步。修复此次验收暴露的工作区目录 watcher、未初始化项目的 Roadmap/测试报告路径解析，并使结构诊断按项目记录的实际 Environment 与 Domain 源码目录检查；不移动或复制现有公共库源码。",
+          "milestoneIds": [
+            "b01-superwork"
+          ],
+          "acceptanceCriteria": [
+            "A01–A04 通过两层项目清单显示在 A 文件夹，项目键保持稳定。",
+            "A01–A03 具有有效 Superwork 结构记录，A04、B01 文档路径与依赖说明准确。",
+            "公共库依赖路径、初始化和构建测试验证通过。",
+            "项目目录变更 watcher 覆盖根目录和一级分组目录，创建、改名、删除后二层项目清单均刷新。",
+            "已存在但尚未初始化 Superwork 的项目目录可读取空 Roadmap 并接收首个测试报告；分组目录与路径穿越仍被拒绝。",
+            "结构诊断能按明确登记的 Environment 根目录和 Domain 源码目录读取 A01–A03 当前源码布局，相关地图没有结构告警。"
+          ],
+          "status": "completed",
+          "relatedDocuments": [],
+          "testTargets": [
+            {
+              "kind": "domain",
+              "id": "project-data"
+            },
+            {
+              "kind": "domain",
+              "id": "project-explorer"
+            }
+          ],
+          "acceptanceEvidence": [
+            "任务测试全部通过。Run ID 7484cb3b-cf84-4da4-85ce-077c105c23e6"
+          ]
+        },
+        {
+          "id": "private-superwork-project-registry",
+          "title": "接入私有 superwork-data 项目登记",
+          "details": "由 B01 管理 GitHub 私有仓库 Zlh23/superwork-data，保存项目仓库、main 分支与 .Superwork 路径引用，不复制项目文档。B01 从私有登记读取项目清单和远程 Superwork 记录；项目本地检出存在时使用本地记录。通过 B01 管理登记写入，私有凭据只留在本机。",
+          "milestoneIds": [
+            "b01-superwork"
+          ],
+          "acceptanceCriteria": [
+            "GitHub 上存在仅所有者可见的 Zlh23/superwork-data 仓库，main 上包含带 schema version 的项目登记文件；登记仅保存项目标识、显示分组、仓库地址、main 分支和 Superwork 路径，不包含 .Superwork 文档副本。",
+            "B01 可从本机受保护凭据读取私有登记并显示所有登记项目；未配置私有访问时，公开 B01 仍可正常启动并使用本地项目。",
+            "登记项目没有本地 checkout 时，B01 能从登记仓库的 main 读取项目 Superwork 文档；存在本地 checkout 时本地项目为当前工作区来源。",
+            "通过 B01 可以新增、修改、移除私有项目登记，并将变更安全写入 superwork-data main；凭据不进入仓库、响应内容或日志。",
+            "私有仓库/项目不可达、认证失效、登记 schema 错误、GitHub 限流和 main 并发更新均有明确错误，不能静默替换登记或返回不完整项目文档。",
+            "B01 全部未完成登记测试及相关类型检查通过；远端可见性、提交和本机 B01 读写流程均有独立验证证据。"
+          ],
+          "status": "completed",
+          "relatedDocuments": [
+            {
+              "kind": "interface",
+              "domainId": "project-data",
+              "id": "project-data-runtime-services"
+            },
+            {
+              "kind": "feature",
+              "domainId": "project-data",
+              "id": "local-project-discovery"
+            },
+            {
+              "kind": "feature",
+              "domainId": "project-data",
+              "id": "local-superwork-loader"
+            }
+          ],
+          "testTargets": [
+            {
+              "kind": "domain",
+              "id": "project-data"
+            },
+            {
+              "kind": "domain",
+              "id": "project-explorer"
+            }
+          ],
+          "acceptanceEvidence": [
+            "任务测试全部通过。Run ID 120cff52-3a97-49d9-afe3-fcd637c2b488"
+          ]
+        },
+        {
+          "id": "enable-i-series-project-id",
+          "title": "启用 I 系列项目 ID 并迁移 I01",
+          "details": "更新 Superwork 项目 ID 校验，使 I01-USB-IP-Linker 可作为项目目录和记录 ID；迁移项目目录、更新 Superwork 项目名称、GitHub 仓库名和本地 origin，并保留迁移前已有的工作区变更。",
+          "milestoneIds": [
+            "support-i-series-projects"
+          ],
+          "acceptanceCriteria": [
+            "Superwork 接受 I 系列编号项目 ID，同时保留已有编号项目格式。",
+            "项目位于 I/I01-USB-IP-Linker，ProjectRecord ID 与目录名一致。",
+            "GitHub 仓库名和本地 origin 均指向 I01-USB-IP-Linker。",
+            "项目索引可读取 I01 且诊断无错误。"
+          ],
+          "status": "completed",
+          "relatedDocuments": [
+            {
+              "kind": "domain",
+              "id": "project-data"
+            }
+          ],
+          "testTargets": [
+            {
+              "kind": "domain",
+              "id": "project-data"
+            }
+          ],
+          "acceptanceEvidence": [
+            "任务测试全部通过。Run ID ffc59fa4-e061-48c7-9f4d-a27a30eee005"
+          ]
+        },
+        {
+          "id": "mcp-23",
+          "title": "精简 MCP 为 23 项并迁移调用方",
+          "details": "移除自动注册，统一五个入口，精简结果，迁移工作台、Skills、文档与测试，固定快照比较，刷新服务。禁止真实远端写入、发布和归档。",
+          "milestoneIds": [
+            "use-orpc"
+          ],
+          "acceptanceCriteria": [
+            "端点严格 23 项，25 个旧名不可调用；五入口冲突、分页、错误和原子修复并发通过。",
+            "工作台与上报、隔离副作用回归通过；同快照五场景比较，清单和接手传输下降，任务调用不增加。",
+            "安装 Skills 并验证新连接，全项目 unfinished 和任务验收通过。"
+          ],
+          "status": "completed",
+          "relatedDocuments": [
+            {
+              "kind": "domain",
+              "id": "project-data"
+            },
+            {
+              "kind": "domain",
+              "id": "project-validation"
+            },
+            {
+              "kind": "domain",
+              "id": "agent-skills"
+            },
+            {
+              "kind": "domain",
+              "id": "workspace-layout"
+            },
+            {
+              "kind": "domain",
+              "id": "project-explorer"
+            },
+            {
+              "kind": "domain",
+              "id": "project-test-view"
+            }
+          ],
+          "testTargets": [
+            {
+              "kind": "domain",
+              "id": "project-data"
+            },
+            {
+              "kind": "domain",
+              "id": "project-validation"
+            },
+            {
+              "kind": "domain",
+              "id": "agent-skills"
+            },
+            {
+              "kind": "domain",
+              "id": "workspace-layout"
+            },
+            {
+              "kind": "domain",
+              "id": "project-explorer"
+            },
+            {
+              "kind": "domain",
+              "id": "project-test-view"
+            }
+          ],
+          "acceptanceEvidence": [
+            "显式 23 工具，移除 25 名称，工作台 oRPC、Skills 与项目指南已同步。定向 55 项及前后端类型检查通过。新 Codex 临时会话发现 23 项且 query_tasks 成功，安装 Skills 与源目录一致。固定快照 JSON-RPC 请求加响应字节，清单 41225→35440，接手并读取指南 25936→5841，描述查任务后打开 2209→1775，已知 ID 1218→1212，定位失败 37074→4052。模型 token 无遥测。Git 与登记写入仅隔离验证。",
+            "任务测试全部通过。Run ID 232abc78-a943-462d-b3e1-075c24b7f8f1"
+          ]
+        },
+        {
+          "id": "apply-mcp-skills",
+          "title": "更新并重新应用 Superwork 技能",
+          "details": "入口按 23 项 MCP 契约明确参数组合和精简读取顺序，校准刷新技能，同步用户安装目录并检查新会话。",
+          "milestoneIds": [
+            "use-orpc"
+          ],
+          "acceptanceCriteria": [
+            "五个合并入口的选择器和分页说明与端点一致，安装副本与源文件一致，新会话按新技能成功读取任务。"
+          ],
+          "status": "completed",
+          "relatedDocuments": [
+            {
+              "kind": "domain",
+              "id": "agent-skills"
+            }
+          ],
+          "testTargets": [
+            {
+              "kind": "domain",
+              "id": "agent-skills"
             },
             {
               "kind": "domain",
@@ -124,156 +1102,19 @@
             }
           ],
           "acceptanceEvidence": [
-            "任务测试全部通过。Run ID f3ccca57-5b87-4b24-9cda-3e79a046f10f",
-            "里程碑本机验收通过。Run ID 0689118f-fcab-4fc6-86c9-32169f6e392a"
+            "已更新入口与刷新说明，同步用户安装目录。新 Codex 会话强制刷新后 23 份 Skill 与源文件逐字节一致，query_tasks 返回 apply-mcp-skills；新 Luna 会话按已安装入口读取指南与任务。全项目 unfinished 6/6，Run ID ceba11eb-5518-4dea-b896-cc3ca54cb0f3。",
+            "任务测试全部通过。Run ID b9cdb073-40ae-451d-89f0-a00ce3956747"
           ]
         },
         {
-          "id": "stable-project-guide-toggle-and-resizable-layout",
-          "title": "固定项目说明入口并复用可拖动分隔布局",
-          "details": "将项目定位入口改为固定位置的“项目说明”按钮；打开后该位置显示“关闭”，定位内容在按钮下方。工作流指南 overlay 的左右分栏与左侧上下分栏复用 0.21 的 ResizableSplit。",
+          "id": "lean-skill-entry",
+          "title": "精简接手项目的 Skill 读取",
+          "details": "压缩入口与重复上下文，普通只读请求按需加载，保留所有写入、验收与交付规则。",
           "milestoneIds": [
-            "project-workflow-onboarding"
+            "use-orpc"
           ],
           "acceptanceCriteria": [
-            "关闭的 overlay 下显示“项目说明”按钮；打开后其对应位置显示“关闭”，点击可关闭且按钮位置固定，Escape 仍可关闭。",
-            "项目定位内容显示在“关闭”按钮下方。",
-            "overlay 的主左右分隔和左侧上下分隔使用 0.21 ResizableSplit，支持指针拖动、键盘调整和可访问标签。",
-            "自动化测试覆盖按钮文案、打开关闭、定位区顺序和两条可访问分隔线。"
-          ],
-          "status": "completed",
-          "relatedDocuments": [
-            {
-              "kind": "domain",
-              "id": "workspace-layout"
-            },
-            {
-              "kind": "feature",
-              "domainId": "workspace-layout",
-              "id": "multi-column-workbench"
-            },
-            {
-              "kind": "feature",
-              "domainId": "project-explorer",
-              "id": "project-workflow-guides"
-            }
-          ],
-          "testTargets": [
-            {
-              "kind": "domain",
-              "id": "workspace-layout"
-            },
-            {
-              "kind": "domain",
-              "id": "project-explorer"
-            }
-          ],
-          "acceptanceEvidence": [
-            "任务测试全部通过。Run ID 291777d5-082b-44c2-b638-412cf70c3bec",
-            "里程碑本机验收通过。Run ID 0689118f-fcab-4fc6-86c9-32169f6e392a"
-          ]
-        },
-        {
-          "id": "align-project-guide-toggle-and-remove-pane-borders",
-          "title": "对齐项目说明切换按钮并去除面板边框",
-          "details": "项目说明打开和关闭使用同一个固定尺寸的按钮，按钮位置和尺寸保持完全一致；工作流指南 overlay 内部内容区域去除多余卡片边框。",
-          "milestoneIds": [
-            "project-workflow-onboarding"
-          ],
-          "acceptanceCriteria": [
-            "项目说明打开和关闭状态由同一按钮节点呈现，保持同一位置及像素尺寸。",
-            "项目定位内容在切换按钮下方展示。",
-            "overlay 内项目定位、工作流列表和说明区域不再绘制额外边框或卡片底色，分隔拖动线保留。",
-            "自动化测试覆盖按钮节点/尺寸规则及内部 pane 无边框样式规则。"
-          ],
-          "status": "completed",
-          "relatedDocuments": [
-            {
-              "kind": "domain",
-              "id": "workspace-layout"
-            },
-            {
-              "kind": "feature",
-              "domainId": "workspace-layout",
-              "id": "multi-column-workbench"
-            },
-            {
-              "kind": "feature",
-              "domainId": "project-explorer",
-              "id": "project-workflow-guides"
-            }
-          ],
-          "testTargets": [
-            {
-              "kind": "domain",
-              "id": "workspace-layout"
-            },
-            {
-              "kind": "domain",
-              "id": "project-explorer"
-            }
-          ],
-          "acceptanceEvidence": [
-            "任务测试全部通过。Run ID 3c76c74d-a5bb-4e41-9bac-88d129544e03",
-            "里程碑本机验收通过。Run ID 0689118f-fcab-4fc6-86c9-32169f6e392a"
-          ]
-        },
-        {
-          "id": "keep-project-guide-toggle-above-overlay",
-          "title": "确保项目说明切换按钮浮在 overlay 上层",
-          "details": "项目说明按钮复用同一 DOM 节点，但工作台 overlay 的祖先层叠上下文导致该按钮被遮挡。修正层级，让按钮始终浮在 overlay 上方且在打开状态可点关闭。",
-          "milestoneIds": [
-            "project-workflow-onboarding"
-          ],
-          "acceptanceCriteria": [
-            "打开 overlay 后项目说明按钮仍在其上方可见并可点击，按钮相对页面位置与打开前完全一致。",
-            "打开状态按钮显示关闭，点击关闭后 overlay 消失且同一按钮恢复项目说明。",
-            "自动化测试覆盖按钮处于 overlay 上层的 DOM/样式层级并可完成关闭交互。"
-          ],
-          "status": "completed",
-          "relatedDocuments": [
-            {
-              "kind": "domain",
-              "id": "workspace-layout"
-            },
-            {
-              "kind": "feature",
-              "domainId": "workspace-layout",
-              "id": "multi-column-workbench"
-            },
-            {
-              "kind": "feature",
-              "domainId": "project-explorer",
-              "id": "project-workflow-guides"
-            }
-          ],
-          "testTargets": [
-            {
-              "kind": "domain",
-              "id": "workspace-layout"
-            },
-            {
-              "kind": "domain",
-              "id": "project-explorer"
-            }
-          ],
-          "acceptanceEvidence": [
-            "任务测试全部通过。Run ID 5e9b6725-3486-480f-9c8d-b834f1cf39bf",
-            "里程碑本机验收通过。Run ID 0689118f-fcab-4fc6-86c9-32169f6e392a"
-          ]
-        },
-        {
-          "id": "make-project-workflow-guides-proactive-in-skills",
-          "title": "让 Agent 主动维护项目工作流说明",
-          "details": "审查 Superwork Agent Skills，明确项目上下文、建档、实现、文档与 Skill 维护流程主动检查并补齐 ProjectRecord.workflows；将 UI 列表标题命名为“工作流说明”。",
-          "milestoneIds": [
-            "project-workflow-onboarding"
-          ],
-          "acceptanceCriteria": [
-            "路由与上下文 Skill 要求每次 Superwork 项目接手检查 ProjectRecord.workflows，并在发现真实缺项或过期内容时主动补齐。",
-            "建档、实施、文档写入与 Skill 维护 Skills 含有完整工作流说明的创建/更新规则、MCP 写法及保留既有条目的要求。",
-            "项目 UI 显示“工作流说明”，并有测试覆盖主动维护规则和 UI 标题。",
-            "前端类型检查与全项目登记的 unfinished 测试通过。"
+            "同口径比较入口、路由和上下文文本开销，验证安装、新会话读取及原流程约束。"
           ],
           "status": "completed",
           "relatedDocuments": [
@@ -282,24 +1123,8 @@
               "id": "agent-skills"
             },
             {
-              "kind": "feature",
-              "domainId": "agent-skills",
-              "id": "external-agent-skill-catalog"
-            },
-            {
-              "kind": "feature",
-              "domainId": "project-explorer",
-              "id": "project-workflow-guides"
-            },
-            {
-              "kind": "feature",
-              "domainId": "workspace-layout",
-              "id": "multi-column-workbench"
-            },
-            {
-              "kind": "data",
-              "domainId": "project-data",
-              "id": "project-document"
+              "kind": "domain",
+              "id": "project-data"
             }
           ],
           "testTargets": [
@@ -309,105 +1134,41 @@
             },
             {
               "kind": "domain",
-              "id": "workspace-layout"
-            },
-            {
-              "kind": "domain",
-              "id": "project-explorer"
+              "id": "project-data"
             }
           ],
           "acceptanceEvidence": [
-            "任务测试全部通过。Run ID 275ad1a2-6a1f-4e44-b637-4e0fcf192533",
-            "里程碑本机验收通过。Run ID 0689118f-fcab-4fc6-86c9-32169f6e392a"
+            "o200k_base 静态文本分词：入口 1984→586，路由 1135→554，上下文 881→575。安装 23 份 Skill 与源码一致，Codex 新会话检查指南目录和按 ID 查询成功。全项目 unfinished 4/4，Run ID 8e51691b-ce41-4bce-82fa-d88e71ecb5f2。",
+            "任务测试全部通过。Run ID eabcfa62-7394-47b1-b662-abbdfabbfbd9"
           ]
         },
         {
-          "id": "remove-project-explanation-tooltip",
-          "title": "移除项目说明按钮 hover 提示",
-          "details": "移除项目说明切换按钮的浏览器 hover tooltip，不改变按钮可见文案、打开关闭行为或无障碍标签。",
+          "id": "tolerate-html-extension-attributes",
+          "title": "容忍浏览器扩展注入的根元素属性",
+          "details": "处理浏览器扩展在 hydration 前向根 html 元素注入属性所导致的属性不匹配告警，确保 B01 工作台可以正常加载。",
           "milestoneIds": [
-            "project-workflow-onboarding"
+            "adopt-021-ui-controls"
           ],
           "acceptanceCriteria": [
-            "项目说明按钮不设置 title 等会显示悬停提示的属性。",
-            "按钮可见文字、aria-label 与打开/关闭行为维持现有状态。",
-            "登记的工作台测试断言该按钮不再带悬停提示。"
+            "RootLayout 对根 html 的第三方扩展属性变更采用 React 支持的 hydration mismatch 抑制方式，保留扩展写入的属性。",
+            "服务端渲染与客户端 hydration 后工作台可正常显示，且该 html 属性差异不再产生 hydration mismatch Console Error。",
+            "Frontend 类型检查及全项目未完成登记测试通过。"
           ],
           "status": "completed",
           "relatedDocuments": [
             {
-              "kind": "feature",
-              "domainId": "workspace-layout",
-              "id": "multi-column-workbench"
-            },
-            {
-              "kind": "feature",
-              "domainId": "project-explorer",
-              "id": "project-workflow-guides"
+              "kind": "domain",
+              "id": "workspace-layout"
             }
           ],
           "testTargets": [
             {
               "kind": "domain",
               "id": "workspace-layout"
-            },
-            {
-              "kind": "domain",
-              "id": "project-explorer"
             }
           ],
           "acceptanceEvidence": [
-            "任务测试全部通过。Run ID 13c2fe83-50c5-4ea0-b35e-a62a5ed4f8bb",
-            "里程碑本机验收通过。Run ID 0689118f-fcab-4fc6-86c9-32169f6e392a"
-          ]
-        },
-        {
-          "id": "add-mcp-and-skill-refresh-action",
-          "title": "添加 MCP 与 Skill 更新后刷新流程",
-          "details": "新增一项 019 Agent Skill，按变更类型指导重启/重连 MCP 服务、同步实际加载的 Skill 副本并开启新会话；明确项目记录更新无需重启。",
-          "milestoneIds": [
-            "project-workflow-onboarding"
-          ],
-          "acceptanceCriteria": [
-            "新增自动可发现的 Agent Action Skill，说明 MCP 服务变化与 Skill 文件变化分别如何刷新和验证。",
-            "流程说明项目记录变化无需刷新工具列表；当前会话无法通过 Skill 自行重载 MCP 工具缓存或已加载指令。",
-            "Agent Skills Superwork Feature 与项目工作流说明均记录新流程和适用边界。",
-            "结构测试覆盖新 Skill、发现条件和项目工作流说明。"
-          ],
-          "status": "completed",
-          "relatedDocuments": [
-            {
-              "kind": "domain",
-              "id": "agent-skills"
-            },
-            {
-              "kind": "feature",
-              "domainId": "agent-skills",
-              "id": "external-agent-skill-catalog"
-            },
-            {
-              "kind": "data",
-              "domainId": "project-data",
-              "id": "project-document"
-            }
-          ],
-          "testTargets": [
-            {
-              "kind": "domain",
-              "id": "agent-skills"
-            },
-            {
-              "kind": "domain",
-              "id": "workspace-layout"
-            },
-            {
-              "kind": "domain",
-              "id": "project-explorer"
-            }
-          ],
-          "acceptanceEvidence": [
-            "任务测试全部通过。Run ID e2babc0b-c4d3-4deb-a1ea-09df13a6374a",
-            "里程碑本机验收通过。Run ID 0689118f-fcab-4fc6-86c9-32169f6e392a"
+            "任务测试全部通过。Run ID 45bb364d-0d04-4d05-ad2f-2c0efa974368"
           ]
         }
       ]

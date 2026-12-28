@@ -1,0 +1,22 @@
+{
+  "name": "@a04/algorithm",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts",
+    "./graph-canvas": "./src/graph-canvas.ts",
+    "./free-port-graph-canvas": "./src/free-port-graph-canvas.ts",
+    "./algorithms": "./src/algorithms.ts"
+  },
+  "dependencies": {
+    "elkjs": "^0.12.1"
+  },
+  "peerDependencies": {
+    "react": ">=19",
+    "react-dom": ">=19"
+  },
+  "sideEffects": [
+    "**/*.css"
+  ]
+}

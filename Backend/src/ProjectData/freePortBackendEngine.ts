@@ -1,10 +1,10 @@
-import { layoutFreePortGraphGpu, type AlgorithmGpuResult, type GpuLayoutProgress, type Options } from "../../../Frontend/vendor/021-FAE/Frontend Engine/src/Algorithms/graph/algorithmGpu/freePortLayoutGpu";
-import { scoreFreePortCandidatesOnNode } from "../../../Frontend/vendor/021-FAE/Frontend Engine/src/Algorithms/graph/algorithmGpu/freePortLayoutNodeScorer";
-import type { FreePortGraph } from "../../../Frontend/vendor/021-FAE/Frontend Engine/src/Algorithms/graph/freePortLayout";
+import { layoutFreePortGraphGpu, type AlgorithmGpuResult, type GpuLayoutProgress, type Options } from "../../../Frontend/vendor/a04/src/Algorithms/graph/algorithmGpu/freePortLayoutGpu";
+import { scoreFreePortCandidatesOnNode } from "../../../Frontend/vendor/a04/src/Algorithms/graph/algorithmGpu/freePortLayoutNodeScorer";
+import type { FreePortGraph } from "../../../Frontend/vendor/a04/src/Algorithms/graph/freePortLayout";
 
 export type NodeAlgorithmBResponse = AlgorithmGpuResult & { algorithm: "B" };
 
-/** Execute the shared 021 Algorithm B in the Node.js backend without a native addon. */
+/** Execute the shared A04 Algorithm B in the Node.js backend without a native addon. */
 export async function layoutFreePortGraphOnBackend(
   graph: FreePortGraph,
   onProgress?: (progress: GpuLayoutProgress) => void,

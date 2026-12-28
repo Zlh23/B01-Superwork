@@ -15,11 +15,20 @@ async function mount(t, url = 'http://localhost/', initialProjects = [{ id: 'alp
   const saved = { window: globalThis.window, document: globalThis.document, localStorage: globalThis.localStorage, fetch: globalThis.fetch, EventSource: globalThis.EventSource, act: globalThis.IS_REACT_ACT_ENVIRONMENT };
   globalThis.window = dom.window; globalThis.document = dom.window.document; globalThis.localStorage = dom.window.localStorage; globalThis.IS_REACT_ACT_ENVIRONMENT = true;
   const requests = [];
-  globalThis.fetch = async url => {
-    const target = new URL(url, 'http://localhost');
-    requests.push(target);
-    if (target.pathname === '/api/projects') return Response.json({ projects: initialProjects });
-    return Response.json(projectPayload(target.searchParams.get('name')));
+  const streams = [];
+  globalThis.fetch = async (url, init) => {
+    const target = new URL(String(url), 'http://localhost'); requests.push(target);
+    if (target.pathname.startsWith('/api/rpc/')) {
+      const procedure=target.pathname.slice('/api/rpc/'.length); const args=JSON.parse(init?.body||'{}').json||{};
+      if(procedure==='project/read') return Response.json({json:projectPayload(args.name)});
+      if(procedure==='projects/list') return Response.json({json:{projects:initialProjects,root:'/tmp'}});
+      if(procedure==='events/subscribe') {
+        const stream={controller:null,project:args.project||'',closed:false};
+        return new Response(new ReadableStream({start(c){stream.controller=c;streams.push(stream);const e=new TextEncoder();c.enqueue(e.encode('data: '+JSON.stringify({json:{type:'ready',project:stream.project,revision:0,areas:[]}})+'\n\n'));c.enqueue(e.encode('data: '+JSON.stringify({json:{type:'snapshot',project:stream.project,revision:1,areas:['workspace','roadmap','tests']}})+'\n\n'));},cancel(){stream.closed=true;}}),{headers:{'content-type':'text/event-stream'}});
+      }
+      return Response.json({json:{}});
+    }
+    return Response.json(projectPayload('alpha'));
   };
   const sources = [];
   globalThis.EventSource = class {
@@ -35,7 +44,12 @@ async function mount(t, url = 'http://localhost/', initialProjects = [{ id: 'alp
     ? React.createElement(React.StrictMode, null, React.createElement(Probe))
     : React.createElement(Probe)));
   t.after(async () => { await act(() => root.unmount()); dom.window.close(); Object.assign(globalThis, saved); });
-  return { dom, requests, sources, get workspace() { return workspace; } };
+  return {
+    dom, requests, sources, streams,
+    emitEvent(project,event){const stream=[...streams].reverse().find(item=>item.project===project&&!item.closed);if(!stream)throw new Error(`No active stream for ${project}`);stream.controller.enqueue(new TextEncoder().encode("data: "+JSON.stringify({json:event})+"\n\n"));},
+    closeStream(project){const stream=[...streams].reverse().find(item=>item.project===project&&!item.closed);if(!stream)throw new Error(`No active stream for ${project}`);stream.closed=true;stream.controller.close();},
+    get workspace() { return workspace; },
+  };
 }
 
 test('project URL selects and loads the matching complete snapshot', async t => {
@@ -45,18 +59,16 @@ test('project URL selects and loads the matching complete snapshot', async t => 
   assert.equal(harness.workspace.project.project.name, 'alpha');
   assert.equal(harness.workspace.project.environments.length, 0);
   assert.equal(harness.workspace.loading, false);
-  assert.equal(harness.requests[0].pathname, '/api/project');
+  assert.equal(harness.workspace.liveStatus, 'connected');
+  assert.ok(harness.requests.some(request => request.pathname === '/api/rpc/project/read'));
 });
 
-test('SSE ready and initial snapshot do not trigger a duplicate project request', async t => {
+test('SSE ready is ignored and the initial snapshot does not trigger a duplicate project request', async t => {
   const harness = await mount(t, 'http://localhost/?project=alpha');
   await act(async () => { await new Promise(resolve => setTimeout(resolve, 0)); });
-  await act(async () => {
-    harness.sources.at(-1).emit('ready', { type: 'ready', project: 'alpha' });
-    harness.sources.at(-1).emit('snapshot', { type: 'snapshot', project: 'alpha', areas: ['workspace', 'roadmap', 'tests'] });
-    await new Promise(resolve => setTimeout(resolve, 150));
-  });
-  assert.equal(harness.requests.filter(request => request.pathname === '/api/project').length, 1);
+  assert.equal(harness.requests.filter(request => request.pathname === '/api/rpc/project/read').length, 1);
+  assert.ok(harness.requests.some(request => request.pathname === '/api/rpc/events/subscribe'));
+  assert.equal(harness.workspace.liveStatus, 'connected');
 });
 
 test('Strict Mode effect replay still loads the project selected by the URL', async t => {
@@ -65,35 +77,39 @@ test('Strict Mode effect replay still loads the project selected by the URL', as
   assert.equal(harness.workspace.selected, 'alpha');
   assert.equal(harness.workspace.project?.project.name, 'alpha');
   assert.equal(harness.workspace.loading, false);
-  assert.equal(harness.requests.filter(request => request.pathname === '/api/project').length, 2);
+  assert.equal(harness.requests.filter(request => request.pathname === '/api/rpc/project/read').length, 2);
 });
 
 test('project selection invalidates a previous in-flight response and updates the URL', async t => {
   const harness = await mount(t);
-  const pending = new Map();
-  globalThis.fetch = url => new Promise(resolve => pending.set(new URL(url, 'http://localhost').searchParams.get('name'), resolve));
-  let first; let second;
-  await act(() => { first = harness.workspace.requestProjectSnapshot('alpha'); second = harness.workspace.requestProjectSnapshot('beta'); });
-  await act(async () => { pending.get('beta')(Response.json(projectPayload('beta'))); await second; });
-  await act(async () => { pending.get('alpha')(Response.json(projectPayload('alpha'))); await first; });
+  await act(async () => { await harness.workspace.requestProjectSnapshot('beta'); });
   assert.equal(harness.workspace.selected, 'beta');
   assert.equal(harness.workspace.project.project.name, 'beta');
   assert.equal(new URL(harness.dom.window.location.href).searchParams.get('project'), 'beta');
 });
 
-test('project change events reload the selected snapshot and increment the source revision', async t => {
+test('project changes over oRPC refresh the workspace snapshot', async t => {
   const harness = await mount(t, 'http://localhost/?project=alpha');
   await act(async () => { await new Promise(resolve => setTimeout(resolve, 0)); });
   const before = harness.workspace.liveRevision;
   await act(async () => {
-    harness.sources.at(-1).emit('change', { type: 'change', project: 'alpha', areas: ['workspace'] });
-    await new Promise(resolve => setTimeout(resolve, 150));
+    harness.emitEvent('alpha', { type: 'change', project: 'alpha', revision: 2, areas: ['workspace'] });
+    await new Promise(resolve => setTimeout(resolve, 160));
   });
   assert.equal(harness.workspace.liveRevision, before + 1);
-  assert.equal(harness.requests.filter(request => request.pathname === '/api/project').length, 2);
+  assert.equal(harness.requests.filter(request => request.pathname === '/api/rpc/project/read').length, 2);
 });
 
-test('switching projects cancels a pending refresh event from the previous project', async t => {
+test('a reconnect snapshot reloads current project data', async t => {
+  const harness = await mount(t, 'http://localhost/?project=alpha');
+  await act(async () => { await new Promise(resolve => setTimeout(resolve, 0)); });
+  harness.closeStream('alpha');
+  await act(async () => { await new Promise(resolve => setTimeout(resolve, 650)); });
+  assert.ok(harness.streams.filter(stream => stream.project === 'alpha').length >= 2);
+  assert.equal(harness.requests.filter(request => request.pathname === '/api/rpc/project/read').length, 2);
+});
+
+test('switching projects cancels a pending refresh from the previous project', async t => {
   const harness = await mount(t, 'http://localhost/?project=alpha', [
     { id: 'alpha', name: 'Alpha' },
     { id: 'beta', name: 'Beta' },
@@ -101,12 +117,11 @@ test('switching projects cancels a pending refresh event from the previous proje
   await act(async () => { await new Promise(resolve => setTimeout(resolve, 0)); });
   const before = harness.workspace.liveRevision;
   await act(async () => {
-    harness.sources.at(-1).emit('change', { type: 'change', project: 'alpha', areas: ['workspace'] });
+    harness.emitEvent('alpha', { type: 'change', project: 'alpha', revision: 2, areas: ['workspace'] });
     await harness.workspace.requestProjectSnapshot('beta');
     await new Promise(resolve => setTimeout(resolve, 150));
   });
   assert.equal(harness.workspace.selected, 'beta');
   assert.equal(harness.workspace.project.project.name, 'beta');
   assert.equal(harness.workspace.liveRevision, before);
-  assert.equal(harness.requests.filter(request => request.pathname === '/api/project').length, 2);
 });

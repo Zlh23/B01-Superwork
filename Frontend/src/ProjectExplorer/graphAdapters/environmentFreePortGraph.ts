@@ -1,4 +1,4 @@
-import { measureFreePortNodeSize, type FreePortGraph, type FreePortNode, type FreePortPortEdge } from "@021/frontend-engine-ui";
+import { measureFreePortNodeSize, type FreePortGraph, type FreePortNode, type FreePortPortEdge } from "@a04/algorithm";
 import type { ProjectGraph } from "../../../../Backend/src/ProjectData/localWorkspaceContract";
 import { DISTRIBUTION_PALETTE, sortByName } from "../displayModel";
 
@@ -31,7 +31,7 @@ export function environmentGroupLabelColor(graph: ProjectGraph, environmentId: s
   return peerColor(graph, environmentId, false);
 }
 
-/** Convert the 019 Environment contract directly into 021's component input. */
+/** Convert the B01 Environment contract directly into 021's component input. */
 export function environmentFreePortGraph(graph: ProjectGraph, environmentId: string): EnvironmentGraphModel {
   const environment = graph.environments.find(item => item.id === environmentId);
   if (!environment) return { graph: { nodes: [], edges: [] }, nodeSelections: new Map(), portInterfaces: new Map() };

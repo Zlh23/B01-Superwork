@@ -3,7 +3,9 @@ import { randomUUID } from "node:crypto";
 import { cp, mkdtemp, readdir, readFile, rm } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
-import { GET } from "../../../Backend/src/http/routes/project/document-comparison/route.ts";
+import { RPCHandler } from "../../../Backend/node_modules/@orpc/server/dist/adapters/fetch/index.js";
+import { router } from "../../../Backend/src/orpcRouter.ts";
+import { writeFreePortLayout } from "../../../Backend/src/ProjectData/freePortLayoutStore.ts";
 import { superworkTest } from "../testKit.mjs";
 
 const projectRoot = path.resolve(process.cwd(), "..");
@@ -66,19 +68,32 @@ superworkTest(
       await rm(projectsRoot, { recursive: true, force: true });
     });
 
-    const response = await GET(new Request(`http://127.0.0.1/api/project/document-comparison?projectKey=${projectKey}&tag=alpha-1.0`));
-    const payload = await response.json();
-    assert.equal(response.status, 200, payload.error);
+    const handler = new RPCHandler(router);
+    const rpc = async (method, args, status = 200) => {
+      const { response } = await handler.handle(new Request("http://localhost/api/rpc/" + method, {
+        method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ json: args }),
+      }), { prefix: "/api/rpc" });
+      assert.equal(response.status, status, method);
+      return (await response.json()).json;
+    };
+    const project = await rpc("project/read", { name: projectKey });
+    assert.equal(project.project.id, "B01-Superwork");
+    const snapshot = { key: "snapshot", result: { initial: {}, optimized: {} } };
+    await writeFreePortLayout(projectKey, "project", { cacheKey: "fixture", snapshot });
+    const layout = await rpc("project/layoutCache", { projectKey, scope: "project", cacheKey: "fixture", snapshotKey: snapshot.key });
+    assert.deepEqual(layout.snapshot, snapshot);
+    const history = await rpc("roadmap/versions", { projectKey, beforeTag: "alpha-2.0" });
+    assert.equal(history.versions[0].tag, "alpha-1.0");
+    const payload = await rpc("project/documentComparison", { projectKey, tag: "alpha-1.0" });
     assert.equal(payload.previous.tag, "alpha-1.0");
     assert.equal(payload.previous.commit, commit);
-    assert.equal(payload.previous.project.id, "019-superwork");
+    assert.equal(payload.previous.project.id, "B01-Superwork");
     assert.ok(payload.previous.environments.length > 0);
     assert.ok(payload.previous.environments.some(environment => environment.domains.length > 0));
     assert.equal(Object.hasOwn(payload.previous, "roadmap"), false);
     assert.equal(Object.hasOwn(payload.previous, "launchPlan"), false);
 
-    const missing = await GET(new Request(`http://127.0.0.1/api/project/document-comparison?projectKey=${projectKey}&tag=alpha-9.9`));
-    assert.equal(missing.status, 502);
-    assert.match((await missing.json()).error, /不存在/u);
+    const missing = await rpc("project/documentComparison", { projectKey, tag: "alpha-9.9" }, 500);
+    assert.equal(missing.code, "INTERNAL_SERVER_ERROR");
   },
 );

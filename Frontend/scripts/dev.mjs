@@ -22,7 +22,7 @@ const backendPort = Number(process.env.BACKEND_PORT || "9666");
 const mode = process.argv[2] === "start" ? "start" : "dev";
 const env = { ...process.env };
 for (const marker of agentMarkers) env[marker] = "";
-env.SUPERWORK_PROJECTS_ROOT ||= path.dirname(repositoryRoot);
+env.SUPERWORK_PROJECTS_ROOT ||= path.resolve(repositoryRoot, "../..");
 env.SUPERWORK_TEST_RESULTS_ROOT ||= path.join(frontendRoot, "test-results");
 env.BACKEND_PORT = String(backendPort);
 env.SUPERWORK_BACKEND_URL ||= `http://127.0.0.1:${backendPort}`;
@@ -40,7 +40,7 @@ async function backendIsReady() {
   try {
     const response = await fetch(`http://127.0.0.1:${backendPort}/health`, { signal: AbortSignal.timeout(500) });
     const body = await response.json();
-    return response.ok && body.service === "019-superwork-backend" && body.status === "ready";
+    return response.ok && body.service === "b01-superwork-backend" && body.status === "ready";
   } catch { return false; }
 }
 

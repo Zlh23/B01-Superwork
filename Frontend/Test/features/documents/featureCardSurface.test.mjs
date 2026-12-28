@@ -20,10 +20,13 @@ test('Feature cards keep a transparent outer surface and theme the title with th
   const card = dom.window.document.querySelector('.feature-card');
   const title = card.querySelector('.feature-card__title');
   assert.equal(dom.window.getComputedStyle(card).backgroundColor, 'rgba(0, 0, 0, 0)');
+  const cardThemeRule = css.match(/\.feature-card\s*\{([^}]*)\}/)?.[1] || '';
   const titleRule = css.match(/\.feature-card__title\s*\{([^}]*)\}/)?.[1] || '';
   assert.ok(title);
-  assert.match(titleRule, /background:\s*color-mix\(in srgb, var\(--domain-accent/);
-  assert.match(titleRule, /border-left:\s*3px solid var\(--domain-accent/);
+  assert.match(cardThemeRule, /--fe-card-background:\s*color-mix\(in srgb,\s*var\(--domain-accent/);
+  assert.match(cardThemeRule, /--fe-card-accent:\s*var\(--domain-accent/);
+  assert.match(titleRule, /background:\s*var\(--fe-card-background\)/);
+  assert.match(titleRule, /border-left:\s*3px solid var\(--fe-card-accent\)/);
 });
 
 test('Feature test status badge remains a small red dot without a visible count', () => {

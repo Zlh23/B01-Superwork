@@ -1,22 +1,23 @@
 import { testOwnerSchema } from "./acceptanceContract";
 import { watch, type FSWatcher } from "node:fs";
-import { readFile, realpath, readdir, stat } from "node:fs/promises";
+import { lstat, readFile, realpath, readdir, stat } from "node:fs/promises";
 import path from "node:path";
 import type { ProjectGraph, ProjectWorkflowGuide, SuperworkData, SuperworkDomain, SuperworkDomainSourceFile, SuperworkEnvironment, SuperworkFeature, SuperworkInterface, SuperworkProjectData, TestCatalog, TestCatalogEntry, TestCatalogTargetKind } from "./localWorkspaceContract";
 import type { LocalProjectOption } from "./localWorkspaceContract";
 import { parseInterfaceContractMarkdown } from "./interfaceContract";
+import { materializeRegisteredSuperworkDocuments } from "./privateProjectRegistry";
 
 type ProjectRecord = { schemaVersion: number; id: string; name: string; purposeMarkdown: string; startupInstructionsMarkdown: string; workflows: ProjectWorkflowGuide[]; projectGraph: ProjectGraph; environmentIds: string[]; interfaceNameErrors: string[] };
 type TestRecord = { schemaVersion: 1; id: "test"; testCatalog: TestCatalog };
 const SUPERWORK_SCHEMA_VERSION = 8;
-type EnvironmentRecord = { id: string; name: string; file: string; introduction: string; deploymentConfigs: SuperworkEnvironment["deploymentConfigs"]; domainIds: string[] };
+type EnvironmentRecord = { id: string; name: string; sourceDirectory?: string; file: string; introduction: string; deploymentConfigs: SuperworkEnvironment["deploymentConfigs"]; domainIds: string[] };
 type DataRecord = SuperworkData;
 type FeatureRecord = SuperworkFeature;
 type InterfaceRecord = SuperworkInterface;
 type DomainRecord = Omit<SuperworkDomain, "sourceInventory">;
 
 function projectsRoot(override?: string): string {
-  return path.resolve(override || process.env.SUPERWORK_PROJECTS_ROOT || path.resolve(process.cwd(), "../.."));
+  return path.resolve(override || process.env.SUPERWORK_PROJECTS_ROOT || path.resolve(process.cwd(), "../../.."));
 }
 
 function isSafeDirectoryName(value: string): boolean {
@@ -28,35 +29,104 @@ function prototypeDirectoryFor(projectDir: string, _environmentName: string, dom
   return path.join(projectDir, "Frontend", "Test", "prototypes", domainId, featureId);
 }
 
+type CatalogEntry = { id: string; directory: string; folders: string[] };
+type Catalog = { entries: CatalogEntry[]; watched: Set<string> };
+
+// Walk grouping folders only. A project owns everything below its manifest.
+async function scanWorkspace(base: string): Promise<Catalog> {
+  const watched = new Set<string>([base]);
+  const entries: CatalogEntry[] = [];
+  const counts = new Map<string, number>();
+  const addProject = async (directory: string, folders: string[]) => {
+    watched.add(directory);
+    const metadata = path.join(directory, ".Superwork");
+    if (!await lstat(metadata).then(file => file.isDirectory(), () => false)) return;
+    watched.add(metadata);
+    if (!await lstat(path.join(metadata, "project.json")).then(file => file.isFile(), () => false)) return;
+    const id = path.basename(directory);
+    counts.set(id, (counts.get(id) ?? 0) + 1);
+    entries.push({ id, directory, folders });
+  };
+  const groups = await readdir(base, { withFileTypes: true });
+  for (const group of groups.filter(item => item.isDirectory() && isSafeDirectoryName(item.name) && item.name !== "node_modules")) {
+    const directory = path.join(base, group.name);
+    watched.add(directory);
+    const rootProject = await lstat(path.join(directory, ".Superwork", "project.json")).then(file => file.isFile(), () => false);
+    if (rootProject) { await addProject(directory, []); continue; }
+    const children = await readdir(directory, { withFileTypes: true }).catch(() => []);
+    for (const child of children.filter(item => item.isDirectory() && isSafeDirectoryName(item.name) && item.name !== "node_modules")) {
+      const projectDirectory = path.join(directory, child.name);
+      watched.add(projectDirectory);
+      await addProject(projectDirectory, [group.name]);
+    }
+  }
+  for (const entry of entries) {
+    if (counts.get(entry.id)! > 1) entry.id = [...entry.folders, entry.id].join("/");
+  }
+  return { entries, watched };
+}
+
+// Coalesce concurrent requests without retaining stale results after a move.
+const scans = new Map<string, Promise<Catalog>>();
+function catalog(base: string) {
+  const pending = scans.get(base);
+  if (pending) return pending;
+  const scan = scanWorkspace(base).finally(() => scans.delete(base));
+  scans.set(base, scan);
+  return scan;
+}
+
+// Initialization targets an existing source directory before it has a manifest.
+export async function resolveInitializationDirectory(projectKey: string): Promise<string> {
+  const base = await realpath(projectsRoot());
+  const parts = projectKey.split("/");
+  if (parts.length > 2 || !parts.every(part => isSafeDirectoryName(part) && part !== "node_modules")) throw new Error("无效项目目录名");
+  const directory = path.join(base, ...parts);
+  const { entries, watched } = await catalog(base);
+  const parent = path.dirname(directory);
+  const isAllowedDepth = parts.length === 1 || parts.length === 2;
+  const isExistingChild = isAllowedDepth && await readdir(parent, { withFileTypes: true })
+    .then(items => items.some(item => item.name === path.basename(directory) && item.isDirectory()))
+    .catch(() => false);
+  if (!isExistingChild
+    || await realpath(directory) !== directory || !(await stat(directory)).isDirectory()) {
+    throw new Error("初始化目录必须位于工作区根目录或一级分组目录中");
+  }
+  if (entries.some(item => item.directory !== directory && item.directory.startsWith(directory + path.sep))) {
+    throw new Error("不能将包含已有项目的文件夹初始化为项目");
+  }
+  return directory;
+}
+
 export async function resolveProjectDirectory(projectKey: string, root?: string): Promise<string> {
-  if (!isSafeDirectoryName(projectKey)) throw new Error(`无效项目目录名: ${projectKey}`);
-  const base = projectsRoot(root);
-  const resolvedBase = await realpath(base);
-  const candidate = path.join(resolvedBase, projectKey);
-  const resolved = await realpath(candidate);
-  if (path.dirname(resolved) !== resolvedBase) throw new Error(`项目目录必须是项目根目录的直接子目录: ${projectKey}`);
-  const stats = await stat(resolved);
-  if (!stats.isDirectory()) throw new Error(`项目目录不存在: ${projectKey}`);
-  return resolved;
+  if (!projectKey.split("/").every(isSafeDirectoryName)) throw new Error(`无效项目目录名: ${projectKey}`);
+  const base = await realpath(projectsRoot(root));
+  const { entries, watched } = await catalog(base);
+  const entry = entries.find(item => item.id === projectKey);
+  if (entry && await realpath(entry.directory) === entry.directory) return entry.directory;
+
+  // Roadmap reads and test reports also operate before a root project is initialized.
+  // Such directories never appear in the picker. A group cannot be used as a project.
+  const direct = path.join(base, projectKey);
+  if (isSafeDirectoryName(projectKey) && watched.has(direct)
+    && !entries.some(item => item.folders[0] === projectKey || path.basename(item.directory) === projectKey)
+    && await realpath(direct) === direct) {
+    const metadata = await lstat(path.join(direct, ".Superwork")).catch(() => undefined);
+    if (!metadata || metadata.isDirectory()) return direct;
+  }
+  throw new Error(`项目目录不存在或路径无效: ${projectKey}`);
 }
 
 export async function listLocalProjects(root?: string): Promise<LocalProjectOption[]> {
-  const base = projectsRoot(root);
-  const resolvedBase = await realpath(base);
-  const entries = await readdir(resolvedBase, { withFileTypes: true });
+  const base = await realpath(projectsRoot(root));
   const projects: LocalProjectOption[] = [];
-  for (const entry of entries) {
-    if (!entry.isDirectory() || entry.isSymbolicLink() || !isSafeDirectoryName(entry.name)) continue;
+  for (const { id, directory, folders } of (await catalog(base)).entries) {
     try {
-      const directory = await resolveProjectDirectory(entry.name, resolvedBase);
       const document = await readJson<unknown>(path.join(directory, ".Superwork"), "project.json");
-      if (!isRecord(document) || typeof document.name !== "string" || !document.name.trim()) continue;
-      projects.push({ id: entry.name, name: document.name });
-    } catch {
-      // Directories without a readable Superwork project document are not projects.
-    }
+      if (isRecord(document) && typeof document.name === "string" && document.name.trim()) projects.push({ id, name: document.name, folders });
+    } catch { /* A malformed manifest must not hide sibling projects. */ }
   }
-  return projects.sort((left, right) => left.name.localeCompare(right.name, "zh-CN"));
+  return projects.sort((a, b) => a.name.localeCompare(b.name, "zh-CN") || a.id.localeCompare(b.id));
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -72,6 +142,20 @@ function requiredString(record: Record<string, unknown>, key: string, source: st
 function requiredStringArray(record: Record<string, unknown>, key: string, source: string): string[] {
   const value = record[key];
   if (!Array.isArray(value) || value.some(item => typeof item !== "string" || !item.trim())) throw new Error(`${source}: 字段 ${key} 必须是字符串数组`);
+  return value;
+}
+
+function optionalSourceDirectory(record: Record<string, unknown>, source: string, allowProjectRoot: boolean): string | undefined {
+  if (record.sourceDirectory === undefined) return undefined;
+  const value = record.sourceDirectory;
+  if (typeof value !== "string" || !value.trim() || value.includes("\\") || value.includes("\0") || path.posix.isAbsolute(value)) {
+    throw new Error(`${source}: sourceDirectory 必须是项目内的正斜杠相对目录`);
+  }
+  if (value === "." && allowProjectRoot) return value;
+  const segments = value.split("/");
+  if (segments.some(segment => !segment || segment === "." || segment === "..") || /^[A-Za-z]:/u.test(value)) {
+    throw new Error(`${source}: sourceDirectory 必须是项目内的正斜杠相对目录`);
+  }
   return value;
 }
 
@@ -247,6 +331,7 @@ async function validateEnvironment(value: unknown, relative: string): Promise<En
   return {
     id: requiredString(value, "id", relative),
     name: requiredString(value, "name", relative),
+    sourceDirectory: optionalSourceDirectory(value, relative, true),
     file: requiredString(value, "file", relative),
     introduction: requiredString(value, "introduction", relative),
     deploymentConfigs: validateDeploymentConfigs(value.deploymentConfigs, relative),
@@ -416,6 +501,7 @@ function validateDomain(value: unknown, relative: string, contractErrors: string
     id: requiredString(value, "id", relative),
     environmentId: requiredString(value, "environmentId", relative),
     name: requiredString(value, "name", relative),
+    sourceDirectory: optionalSourceDirectory(value, relative, false),
     intro: requiredString(value, "intro", relative),
     data: value.data.map((item, index) => validateData(item, `${relative}:data[${index}]`)),
     features: value.features.map((item, index) => validateFeature(item, `${relative}:features[${index}]`)),
@@ -458,9 +544,28 @@ async function readSource(root: string, relative: string): Promise<string> {
   return readFile(source, "utf8");
 }
 
+export async function resolveProjectDirectoryForRead(projectKey: string): Promise<string> {
+  try { return await resolveProjectDirectory(projectKey); }
+  catch (localError) {
+    try { return (await materializeRegisteredSuperworkDocuments(projectKey)).directory; }
+    catch { throw localError; }
+  }
+}
+
 export async function loadSuperworkProject(options: { projectName?: string; root?: string; environmentName?: string; includeSourceLineCounts?: boolean; strictTestCatalog?: boolean }): Promise<SuperworkProjectData> {
   if (!options.projectName && !options.root) throw new Error("必须指定项目目录名");
-  const projectDir = options.root ? path.resolve(options.root) : await resolveProjectDirectory(options.projectName!, process.env.SUPERWORK_PROJECTS_ROOT);
+  let remoteDocumentsOnly = false;
+  let projectDir: string;
+  if (options.root) projectDir = path.resolve(options.root);
+  else {
+    try { projectDir = await resolveProjectDirectory(options.projectName!, process.env.SUPERWORK_PROJECTS_ROOT); }
+    catch (localError) {
+      try {
+        projectDir = (await materializeRegisteredSuperworkDocuments(options.projectName!)).directory;
+        remoteDocumentsOnly = true;
+      } catch { throw localError; }
+    }
+  }
   const dataDir = await resolveContainedPath(projectDir, ".Superwork");
   const project = await validateProject(await readJson<unknown>(dataDir, "project.json"));
   let testDocument: TestRecord | undefined;
@@ -524,31 +629,47 @@ export async function loadSuperworkProject(options: { projectName?: string; root
     externalEnvironmentIds.add(external.id);
     if (environmentById.has(external.id)) graphWarnings.push(`外部 Environment「${external.name}」与内部 Environment 共用了 ID「${external.id}」`);
   }
-  const rootEntries = await readdir(projectDir, { withFileTypes: true });
+  const rootEntries = remoteDocumentsOnly ? [] : await readdir(projectDir, { withFileTypes: true });
   const ignoredRootEntries = await readAllowedRootEntries(projectDir);
-  const environmentNames = new Set(environments.map(environment => environment.name));
   const rootWarnings: string[] = graphWarnings;
+  const managedRootEntries = new Set<string>();
+  for (const environment of environments) {
+    const sourceDirectory = environment.sourceDirectory ?? environment.name;
+    if (sourceDirectory !== ".") managedRootEntries.add(sourceDirectory.split("/")[0]);
+    for (const id of environment.domainIds) {
+      const rawDomain = await readJson<unknown>(dataDir, `domains/${id}.json`);
+      if (!isRecord(rawDomain)) continue;
+      const sourceDirectory = optionalSourceDirectory(rawDomain, `.Superwork/domains/${id}.json`, false);
+      if (sourceDirectory) managedRootEntries.add(sourceDirectory.split("/")[0]);
+    }
+  }
   for (const entry of rootEntries) {
     if (entry.name.startsWith(".")) continue;
     if (/^agents?\.md$/iu.test(entry.name)) continue;
     if (ignoredRootEntries.has(entry.name.toLocaleLowerCase())) continue;
     if (entry.name === "Ref" && entry.isDirectory()) continue;
-    if (environmentNames.has(entry.name) && entry.isDirectory()) continue;
-    const caseInsensitiveEnvironmentName = [...environmentNames].find(name => name.toLocaleLowerCase() === entry.name.toLocaleLowerCase());
-    if (caseInsensitiveEnvironmentName && entry.isDirectory()) {
-      rootWarnings.push(`Environment 文件夹「${entry.name}」大小写与 Environment 名称「${caseInsensitiveEnvironmentName}」不一致`);
+    if (managedRootEntries.has(entry.name) && entry.isDirectory()) continue;
+    const caseInsensitiveManagedDirectory = [...managedRootEntries].find(name => name.toLocaleLowerCase() === entry.name.toLocaleLowerCase());
+    if (caseInsensitiveManagedDirectory && entry.isDirectory()) {
+      rootWarnings.push(`Environment 或 Domain 源码目录「${entry.name}」大小写与登记目录「${caseInsensitiveManagedDirectory}」不一致`);
       continue;
     }
-    if (environmentNames.has(entry.name)) {
-      rootWarnings.push(`Environment「${entry.name}」对应的根目录项必须是同名文件夹`);
+    if (managedRootEntries.has(entry.name)) {
+      rootWarnings.push(`Environment 或 Domain 源码路径「${entry.name}」必须是文件夹`);
       continue;
     }
     rootWarnings.push(`项目根目录包含未登记为 Environment 的项目项「${entry.name}」`);
   }
-  for (const name of environmentNames) {
-    if (rootEntries.some(entry => entry.name === name && entry.isDirectory())) continue;
-    if (rootEntries.some(entry => entry.name.toLocaleLowerCase() === name.toLocaleLowerCase() && entry.isDirectory())) continue;
-    rootWarnings.push(`项目根目录缺少与 Environment「${name}」同名的文件夹`);
+  for (const environment of environments) {
+    const sourceDirectory = environment.sourceDirectory ?? environment.name;
+    if (remoteDocumentsOnly) continue;
+    if (sourceDirectory === ".") continue;
+    try {
+      const absolute = await resolveContainedPath(projectDir, sourceDirectory);
+      if (!(await stat(absolute)).isDirectory()) throw new Error("not a directory");
+    } catch {
+      rootWarnings.push(`Environment「${environment.name}」对应的源码根目录「${sourceDirectory}」不存在`);
+    }
   }
   const selectedEnvironment = options.environmentName ? environments.find(item => item.name === options.environmentName) : undefined;
   if (options.environmentName && !selectedEnvironment) throw new Error(`Environment 不存在: ${options.environmentName}`);
@@ -560,27 +681,28 @@ export async function loadSuperworkProject(options: { projectName?: string; root
       const domain = validateDomain(await readJson<unknown>(dataDir, relative), `.Superwork/${relative}`, interfaceErrors);
       if (domain.id !== id || domain.environmentId !== environment.id) throw new Error(`Domain 引用 ${id} 的 ID 或 Environment 归属不一致`);
       if (project.projectGraph.domains.find(graphDomain => graphDomain.id === domain.id)?.name !== domain.name) throw new Error(`Domain「${domain.id}」在项目图中的名称与 Domain 文档不一致`);
-      const expectedDomainDirectory = `${environment.name}/src/${domain.name}`;
-      try {
-        const domainDirectoryPath = await resolveContainedPath(projectDir, expectedDomainDirectory);
-        const domainDirectoryEntries = await readdir(domainDirectoryPath);
-        if (domainDirectoryEntries.length === 0) rootWarnings.push(`Domain「${domain.name}」的源码目录「${expectedDomainDirectory}」为空`);
-      } catch {
-        rootWarnings.push(`Domain「${domain.name}」的源码必须存放在「${expectedDomainDirectory}」目录下`);
-      }
+      const expectedDomainDirectory = domain.sourceDirectory ?? `${environment.name}/src/${domain.name}`;
       let sourceInventory: SuperworkDomainSourceFile[] = [];
-      try {
-        sourceInventory = await listDomainSources(projectDir, expectedDomainDirectory, options.includeSourceLineCounts !== false);
-      }
-      catch (error) {
-        if (!rootWarnings.some(warning => warning.includes(`Domain「${domain.name}」的源码必须存放`))) {
-          rootWarnings.push(`读取 Domain「${domain.name}」源码目录失败：${error instanceof Error ? error.message : String(error)}`);
+      if (!remoteDocumentsOnly) {
+        try {
+          const domainDirectoryPath = await resolveContainedPath(projectDir, expectedDomainDirectory);
+          const domainDirectoryEntries = await readdir(domainDirectoryPath);
+          if (domainDirectoryEntries.length === 0) rootWarnings.push(`Domain「${domain.name}」的源码目录「${expectedDomainDirectory}」为空`);
+        } catch {
+          rootWarnings.push(`Domain「${domain.name}」的源码必须存放在「${expectedDomainDirectory}」目录下`);
+        }
+        try {
+          sourceInventory = await listDomainSources(projectDir, expectedDomainDirectory, options.includeSourceLineCounts !== false);
+        } catch (error) {
+          if (!rootWarnings.some(warning => warning.includes(`Domain「${domain.name}」的源码必须存放`))) {
+            rootWarnings.push(`读取 Domain「${domain.name}」源码目录失败：${error instanceof Error ? error.message : String(error)}`);
+          }
+        }
+        if (sourceInventory.length === 0 && !rootWarnings.some(warning => warning.includes(`Domain「${domain.name}」的源码目录「${expectedDomainDirectory}」为空`))) {
+          rootWarnings.push(`Domain「${domain.name}」的源码目录「${expectedDomainDirectory}」为空`);
         }
       }
-      if (sourceInventory.length === 0 && !rootWarnings.some(warning => warning.includes(`Domain「${domain.name}」的源码目录「${expectedDomainDirectory}」为空`))) {
-        rootWarnings.push(`Domain「${domain.name}」的源码目录「${expectedDomainDirectory}」为空`);
-      }
-      if (domain.features.length === 0 && sourceInventory.length > 0) {
+      if (!remoteDocumentsOnly && domain.features.length === 0 && sourceInventory.length > 0) {
         rootWarnings.push(`Domain「${domain.name}」有源码文件但没有 Feature 文档，无法从项目文档了解其行为能力`);
       }
       const features = await Promise.all(domain.features.map(async feature => {
@@ -602,6 +724,7 @@ export async function loadSuperworkProject(options: { projectName?: string; root
         id: domain.id,
         environmentId: domain.environmentId,
         name: domain.name,
+        ...(domain.sourceDirectory ? { sourceDirectory: domain.sourceDirectory } : {}),
         intro: domain.intro,
         sourceInventory,
         data: domain.data,
@@ -609,7 +732,15 @@ export async function loadSuperworkProject(options: { projectName?: string; root
         interfaces: domain.interfaces,
       } satisfies SuperworkDomain;
     }));
-    environmentData.push({ id: environment.id, name: environment.name, file: environment.file, introduction: environment.introduction, deploymentConfigs: environment.deploymentConfigs, domains });
+    environmentData.push({
+      id: environment.id,
+      name: environment.name,
+      ...(environment.sourceDirectory ? { sourceDirectory: environment.sourceDirectory } : {}),
+      file: environment.file,
+      introduction: environment.introduction,
+      deploymentConfigs: environment.deploymentConfigs,
+      domains,
+    });
   }
   const domainById = new Map(environmentData.flatMap(environment => environment.domains.map(domain => [domain.id, domain] as const)));
   project.projectGraph.domains = project.projectGraph.domains.map(graphDomain => {
@@ -618,9 +749,9 @@ export async function loadSuperworkProject(options: { projectName?: string; root
   });
   const testCatalog = testDocument?.testCatalog;
   if (testCatalog) {
-    if (project.id === "019-superwork") {
+    if (project.id === "B01-Superwork") {
       if (testCatalog.domains.length || testCatalog.environments.length || testCatalog.project.length) {
-        interfaceErrors.push("019 测试目录只允许 Feature 或 Interface 测试");
+        interfaceErrors.push("B01 测试目录只允许 Feature 或 Interface 测试");
       }
       for (const entry of testCatalog.features ?? []) {
         if (entry.owner?.kind !== "feature") interfaceErrors.push(`Feature 测试 ${entry.id} 的归属类型不符`);
@@ -630,7 +761,7 @@ export async function loadSuperworkProject(options: { projectName?: string; root
       }
     }
     for (const entry of Object.values(testCatalog).flat() as TestCatalogEntry[]) {
-      if (!entry.owner && project.id === "019-superwork") interfaceErrors.push(`测试 ${entry.id} 必须关联 Feature 或 Interface`);
+      if (!entry.owner && project.id === "B01-Superwork") interfaceErrors.push(`测试 ${entry.id} 必须关联 Feature 或 Interface`);
       if (entry.owner) {
         const owner = entry.owner;
         const owned = "externalEnvironmentId" in owner
@@ -654,7 +785,7 @@ export async function loadSuperworkProject(options: { projectName?: string; root
                 || project.projectGraph.externalEnvironments.some(environment => environment.interfaces.some(contract => contract.id === target.id));
         if (!exists) interfaceErrors.push(`Project 测试条目「${entry.title}」关联了不存在的 ${target.kind}「${target.id}」`);
       }
-      for (const file of entry.files) {
+      for (const file of remoteDocumentsOnly ? [] : entry.files) {
         try {
           const absolute = await resolveContainedPath(projectDir, path.posix.join(entry.workingDirectory, file));
           if (!(await stat(absolute)).isFile()) throw new Error("不是文件");
@@ -926,48 +1057,40 @@ export function createLocalProjectWatcher(onChange: (paths: string[]) => void, r
   };
 }
 
-export function createProjectsCatalogWatcher(onChange: () => void, root = projectsRoot()): () => void {
+export function createProjectsCatalogWatcher(onChange: () => void, root = projectsRoot(), onReady?: () => void): () => void {
   let closed = false;
   let timer: ReturnType<typeof setTimeout> | undefined;
   const watchers = new Map<string, FSWatcher>();
   const notify = () => {
     if (timer) clearTimeout(timer);
-    timer = setTimeout(() => { if (!closed) onChange(); }, 100);
+    timer = setTimeout(() => { if (!closed) void refresh().then(() => { if (!closed) onChange(); }); }, 100);
   };
-  const scan = async () => {
-    if (closed) return;
+  const refresh = async () => {
     try {
-      const entries = await readdir(root, { withFileTypes: true });
-      const metadataDirectories = entries.filter(entry => entry.isDirectory() && !entry.isSymbolicLink() && !entry.name.startsWith("."))
-        .map(entry => path.join(root, entry.name, ".Superwork"));
-      const active = new Set(metadataDirectories);
+      const { watched } = await catalog(await realpath(root));
+      if (closed) return;
       for (const [directory, watcher] of watchers) {
-        if (active.has(directory)) continue;
+        if (watched.has(directory)) continue;
         watcher.close();
         watchers.delete(directory);
       }
-      for (const directory of metadataDirectories) {
+      for (const directory of watched) {
         if (watchers.has(directory)) continue;
         try {
-          const watcher = watch(directory, { persistent: false }, () => notify());
-          if (closed) watcher.close();
-          else watchers.set(directory, watcher);
-        } catch { /* Project directories without Superwork metadata are not in the catalog. */ }
+          const metadata = path.basename(directory) === ".Superwork";
+          const watcher = watch(directory, { persistent: false }, (event, file) => {
+            if (!file || (metadata ? file === "project.json" : event === "rename")) notify();
+          });
+          watcher.on("error", () => { watcher.close(); watchers.delete(directory); notify(); });
+          watchers.set(directory, watcher);
+        } catch { /* Directory disappeared during the scan. */ }
       }
-    } catch { /* Catalog reads report missing or unavailable project roots. */ }
+    } catch { /* Catalog reads report unavailable workspace roots. */ }
   };
-  let rootWatcher: FSWatcher | undefined;
-  try {
-    rootWatcher = watch(root, { persistent: false }, (eventType) => {
-      if (eventType === "rename") void scan();
-      notify();
-    });
-  } catch { /* Catalog reads report missing or unavailable project roots. */ }
-  void scan();
+  void refresh().then(() => { if (!closed) onReady?.(); });
   return () => {
     closed = true;
     if (timer) clearTimeout(timer);
-    rootWatcher?.close();
     watchers.forEach(watcher => watcher.close());
     watchers.clear();
   };

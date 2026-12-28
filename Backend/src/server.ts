@@ -1,31 +1,17 @@
 import { createServer, type IncomingMessage } from "node:http";
+import { startDiagnostics, stopDiagnostics } from "./ProjectValidation/devConsole";
+import { RPCHandler } from "@orpc/server/fetch";
+import { router } from "./orpcRouter";
 import { Readable } from "node:stream";
 import { GET as getMcp, POST as postMcp, DELETE as deleteMcp } from "./http/routes/mcp/route";
-import { GET as getProjects } from "./http/routes/projects/route";
-import { GET as getProject } from "./http/routes/project/route";
-import { GET as getProjectSource } from "./http/routes/project/source/route";
-import { GET as getProjectEvents } from "./http/routes/project/events/route";
-import { GET as getProjectComparison } from "./http/routes/project/document-comparison/route";
-import { GET as getProjectLayoutCache } from "./http/routes/project/layout-cache/route";
 import { startFreePortLayoutService, stopFreePortLayoutService } from "./ProjectData/freePortLayoutService";
-import { GET as getRoadmap } from "./http/routes/roadmap/route";
-import { GET as getTestRuns, POST as postTestRun } from "./http/routes/test-runs/route";
-import { GET as getCurrentTestStatus } from "./http/routes/test-runs/current/route";
-import { GET as getTestRun } from "./http/routes/test-runs/[runId]/route";
 
 type Handler = (request: Request) => Response | Promise<Response>;
 const handlers: Record<string, Partial<Record<string, Handler>>> = {
   "/api/mcp": { GET: getMcp, POST: postMcp, DELETE: deleteMcp },
-  "/api/projects": { GET: getProjects },
-  "/api/project": { GET: getProject },
-  "/api/project/source": { GET: getProjectSource },
-  "/api/project/events": { GET: getProjectEvents },
-  "/api/project/document-comparison": { GET: getProjectComparison },
-  "/api/project/layout-cache": { GET: getProjectLayoutCache },
-  "/api/roadmap": { GET: getRoadmap },
-  "/api/test-runs": { GET: getTestRuns, POST: postTestRun },
-  "/api/test-runs/current": { GET: getCurrentTestStatus },
 };
+
+const orpcHandler = new RPCHandler(router);
 
 const host = process.env.BACKEND_HOST || "127.0.0.1";
 const port = Number(process.env.BACKEND_PORT || "9666");
@@ -46,12 +32,12 @@ async function readBody(request: IncomingMessage): Promise<Buffer> {
 async function dispatch(request: Request): Promise<Response> {
   const url = new URL(request.url);
   const method = request.method.toUpperCase();
+  if (url.pathname.startsWith("/api/rpc/")) {
+    const { matched, response } = await orpcHandler.handle(request, { prefix: "/api/rpc" });
+    if (matched && response) return response;
+  }
   const route = handlers[url.pathname]?.[method];
   if (route) return route(request);
-  const runMatch = url.pathname.match(/^\/api\/test-runs\/([^/]+)$/u);
-  if (runMatch && method === "GET") {
-    return getTestRun(request, { params: Promise.resolve({ runId: decodeURIComponent(runMatch[1]) }) });
-  }
   return Response.json({ error: "Backend 路由不存在" }, { status: 404 });
 }
 
@@ -60,7 +46,7 @@ const server = createServer(async (incoming, outgoing) => {
     const pathname = new URL(incoming.url || "/", `http://${incoming.headers.host || `${host}:${port}`}`).pathname;
     if (pathname === "/health") {
       outgoing.writeHead(200, { "content-type": "application/json; charset=utf-8", "cache-control": "no-store" });
-      outgoing.end(JSON.stringify({ service: "019-superwork-backend", status: "ready" }));
+      outgoing.end(JSON.stringify({ service: "b01-superwork-backend", status: "ready" }));
       return;
     }
     const method = incoming.method || "GET";
@@ -92,10 +78,14 @@ const server = createServer(async (incoming, outgoing) => {
     outgoing.end(JSON.stringify({ error: message }));
   }
 });
+server.requestTimeout = 330_000;
+server.headersTimeout = 331_000;
+server.timeout = 330_000;
 
 server.listen(port, host, () => {
   process.stdout.write(`[backend] listening on http://${host}:${port}\n`);
   startFreePortLayoutService();
+  startDiagnostics();
 });
 server.on("error", error => {
   process.stderr.write(`[backend] ${error.message}\n`);
@@ -112,6 +102,7 @@ for (const signal of ["SIGINT", "SIGTERM"] as const) {
   process.once(signal, () => {
     shutdownRequested = true;
     stopFreePortLayoutService();
+    stopDiagnostics();
     server.close(error => process.exit(error ? 1 : 0));
     server.closeAllConnections();
   });

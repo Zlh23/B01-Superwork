@@ -79,6 +79,7 @@ async function readProjectDocumentSnapshot(projectKey: string, version: { tag: s
         id: String(domainDoc.id),
         environmentId: String(domainDoc.environmentId),
         name: String(domainDoc.name),
+        ...(typeof domainDoc.sourceDirectory === "string" ? { sourceDirectory: domainDoc.sourceDirectory } : {}),
         intro: String(domainDoc.intro ?? ""),
         sourceInventory: [],
         data: domainDoc.data as SuperworkEnvironment["domains"][number]["data"],
@@ -92,6 +93,7 @@ async function readProjectDocumentSnapshot(projectKey: string, version: { tag: s
     return {
       id: String(environmentDoc.id),
       name: String(environmentDoc.name),
+      ...(typeof environmentDoc.sourceDirectory === "string" ? { sourceDirectory: environmentDoc.sourceDirectory } : {}),
       file: String(environmentDoc.file),
       introduction: String(environmentDoc.introduction ?? ""),
       deploymentConfigs: environmentDoc.deploymentConfigs as SuperworkEnvironment["deploymentConfigs"],

@@ -11,7 +11,7 @@ const environmentPanelUrl = new URL('../../src/ProjectExplorer/components/Enviro
 const documentWorkbenchUrl = new URL('../../src/WorkspaceLayout/components/DocumentWorkbench.tsx', import.meta.url);
 const ownedTestsUrl = new URL('../../src/ProjectTestView/components/OwnedTests.tsx', import.meta.url);
 
-test('019 Project and Environment diagrams use 021 GPU Algorithm B with persisted snapshots', async () => {
+test('B01 Project and Environment diagrams use A04 GPU Algorithm B with persisted snapshots', async () => {
   const [projectGraphView, environmentCanvas, projectCanvas, persistentCanvas, layoutCss, environmentPanel, documentWorkbench, ownedTests] = await Promise.all([
     readFile(projectGraphViewUrl, 'utf8'),
     readFile(environmentCanvasUrl, 'utf8'),
@@ -24,22 +24,22 @@ test('019 Project and Environment diagrams use 021 GPU Algorithm B with persiste
   ]);
 
   assert.match(projectGraphView, /lazy\(\(\) => import\("\.\/EnvironmentGraphSpaceCanvas"\)/u,
-    'the Environment view loads its 021 graph adapter');
+    'the Environment view loads its A04 graph adapter');
   assert.match(projectGraphView, /lazy\(\(\) => import\("\.\/ProjectGraphSpaceCanvas"\)/u,
-    'the Project view loads its 021 graph adapter');
+    'the Project view loads its A04 graph adapter');
   assert.match(projectGraphView, /environmentId \? <div className="project-graph__canvas project-graph__canvas--environment-engine"/u,
     'Environment selection chooses the Environment graph adapter');
   assert.match(projectGraphView, /<ProjectGraphSpaceCanvas projectKey=\{projectKey\} graph=\{graph\}/u,
     'the Project overview chooses the Project graph adapter');
   assert.match(environmentCanvas, /<PersistentFreePortGraphCanvas/u,
-    'the Environment adapter uses the shared persistent 021 canvas');
+    'the Environment adapter uses the shared persistent A04 canvas');
   assert.match(projectCanvas, /<PersistentFreePortGraphCanvas/u,
-    'the Project adapter uses the shared persistent 021 canvas');
+    'the Project adapter uses the shared persistent A04 canvas');
   assert.match(persistentCanvas, /FreePortGraphCanvas,\s*freePortLayoutCacheKey,\s*freePortLayoutSnapshotKey/u,
-    'the persistent adapter renders the 021 component and uses the shared 021 cache identity and graph input key');
-  assert.match(persistentCanvas, /from "@021\/frontend-engine-ui"/u,
-    'the persistent adapter consumes the shared identity from the 021 public package');
-  assert.match(persistentCanvas, /\/api\/project\/layout-cache/u,
+    'the persistent adapter renders the A04 component and uses the shared A04 cache identity and graph input key');
+  assert.match(persistentCanvas, /from "@a04\/algorithm"/u,
+    'the persistent adapter consumes the shared identity from the A04 public package');
+  assert.match(persistentCanvas, /orpc\.project\.layoutCache/u,
     'the adapter reads Backend-owned Algorithm B snapshots and queue status');
   assert.doesNotMatch(persistentCanvas, /method: "POST"|onLayout=\{/u,
     'the browser does not compute or persist graph layouts');

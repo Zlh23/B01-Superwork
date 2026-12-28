@@ -3,13 +3,15 @@
 import { useEffect, useMemo, useState } from "react";
 import { lazy, Suspense } from "react";
 import { createPortal } from "react-dom";
+import { ProjectWorkflowOverlay, type ProjectGuideHost } from "./ProjectWorkflowOverlay";
 import { ScrollFadeViewport } from "./ScrollFadeViewport";
 import { CurrentVersionTaskDetail, MilestoneTaskView, testScopeKey } from "./LaunchPlanTaskView";
 import { VersionSelector, type GitHubVersion } from "./VersionSelector";
 import type { ProjectGraphExternalEnvironment, SuperworkDomain, SuperworkEnvironment } from "../../../../Backend/src/ProjectData/localWorkspaceContract";
 import { buildTestTree, testStatusCounts, type TestStatusCounts } from "../../ProjectTestView/testPresentation";
+import { orpc } from "../../orpc/client";
 import type { CurrentVersionTask, CurrentVersionDocumentReference, LaunchPlan, ProjectMilestone, RoadmapDocument } from "../../../../Backend/src/ProjectData/roadmapContract";
-import type { CurrentTestStatus, TestCaseResult, TestRunScope, TestRunSummary } from "../../../../Backend/src/ProjectValidation/testRunContract";
+import type { TestCaseResult, TestRunScope, TestRunSummary } from "../../../../Backend/src/ProjectValidation/testRunContract";
 
 const TestWindow = lazy(() => import("../../ProjectTestView/components/TestWindow").then(module => ({ default: module.TestWindow })));
 
@@ -17,7 +19,7 @@ type RoadmapResponse = { document: RoadmapDocument; error?: string };
 type VersionListResponse = { repository: string; currentTag?: string; versions: GitHubVersion[]; hasEarlierVersions?: boolean; error?: string };
 type VersionPlanResponse = { tag: string; commit: string; url: string; launchPlan: LaunchPlan | null; milestones: ProjectMilestone[]; hasSnapshot: boolean; hasLaunchPlan: boolean; error?: string };
 const EMPTY_TEST_RUNS: TestRunSummary[] = [];
-export function RoadmapPanel({ projectKey, projectId, projectName, environments, externalEnvironments = [], domains, roadmapRevision, testRunsRevision, onOpenDocument, comparisonEnabled = false, comparisonLoading = false, comparisonTag = "", comparisonError = "", onToggleComparison, onSelectedVersionChange, toolbarActionsTarget, toolbarVersionTarget, readerTarget, readerTaskId, onSelectTask }: { projectKey: string; projectId: string; projectName: string; environments: Array<Pick<SuperworkEnvironment, "id" | "name">>; externalEnvironments?: ProjectGraphExternalEnvironment[]; domains: SuperworkDomain[]; roadmapRevision: number; testRunsRevision: number; onOpenDocument: (reference: CurrentVersionDocumentReference) => void; comparisonEnabled?: boolean; comparisonLoading?: boolean; comparisonTag?: string; comparisonError?: string; onToggleComparison?: () => void; onSelectedVersionChange?: (value: string) => void; toolbarActionsTarget: HTMLDivElement | null; toolbarVersionTarget: HTMLDivElement | null; readerTarget: HTMLDivElement | null; readerTaskId?: string; onSelectTask: (task: CurrentVersionTask) => void }) {
+export function RoadmapPanel({ guide, hideMilestones = false, projectKey, projectId, projectName, environments, externalEnvironments = [], domains, roadmapRevision, testRunsRevision, onOpenDocument, comparisonEnabled = false, comparisonLoading = false, comparisonTag = "", comparisonError = "", onToggleComparison, onSelectedVersionChange, toolbarActionsTarget, toolbarVersionTarget, readerTarget, readerTaskId, onSelectTask }: { guide?: ProjectGuideHost; hideMilestones?: boolean; projectKey: string; projectId: string; projectName: string; environments: Array<Pick<SuperworkEnvironment, "id" | "name">>; externalEnvironments?: ProjectGraphExternalEnvironment[]; domains: SuperworkDomain[]; roadmapRevision: number; testRunsRevision: number; onOpenDocument: (reference: CurrentVersionDocumentReference) => void; comparisonEnabled?: boolean; comparisonLoading?: boolean; comparisonTag?: string; comparisonError?: string; onToggleComparison?: () => void; onSelectedVersionChange?: (value: string) => void; toolbarActionsTarget: HTMLDivElement | null; toolbarVersionTarget: HTMLDivElement | null; readerTarget: HTMLDivElement | null; readerTaskId?: string; onSelectTask: (task: CurrentVersionTask) => void }) {
   const [roadmap, setRoadmap] = useState<RoadmapResponse | null>(null);
   const [milestoneStatusError, setMilestoneStatusError] = useState("");
   const [versions, setVersions] = useState<GitHubVersion[]>([]);
@@ -48,11 +50,10 @@ export function RoadmapPanel({ projectKey, projectId, projectName, environments,
   const testRuns = testRunsState.projectKey === projectKey ? testRunsState.runs : EMPTY_TEST_RUNS;
   useEffect(() => {
     const controller = new AbortController();
-    void fetch(`/api/roadmap?${new URLSearchParams({ projectKey })}`, { cache: "no-store", signal: controller.signal })
-      .then(async response => {
-        const body = await response.json() as RoadmapResponse;
-        if (!response.ok) throw new Error(body.error || "读取项目任务失败");
-        setRoadmap(body);
+    void orpc.roadmap.read({ projectKey, includeFull: true }, { signal: controller.signal })
+      .then(body => {
+        const data = body as unknown as RoadmapResponse;
+        setRoadmap(data);
         setError("");
         setRoadmapRetryAttempt(0);
       })
@@ -73,16 +74,12 @@ export function RoadmapPanel({ projectKey, projectId, projectName, environments,
     let current = true;
     const loadTestCounts = async () => {
       try {
-        const [runsResponse, statusResponse] = await Promise.all([
-          fetch(`/api/test-runs?${new URLSearchParams({ projectKey, limit: "100" })}`, { cache: "no-store", signal: controller.signal }),
-          fetch(`/api/test-runs/current?${new URLSearchParams({ projectKey })}`, { cache: "no-store", signal: controller.signal }),
+        const [runsBody, status] = await Promise.all([
+          orpc.testRuns.list({ projectKey, limit: 100 }, { signal: controller.signal }),
+          orpc.testRuns.current({ projectKey }, { signal: controller.signal }),
         ]);
-        const body = await runsResponse.json() as { runs?: TestRunSummary[]; error?: string };
-        const status = await statusResponse.json() as CurrentTestStatus & { error?: string };
-        if (!runsResponse.ok) throw new Error(body.error || "读取测试历史失败");
-        if (!statusResponse.ok) throw new Error(status.error || "读取当前测试状态失败");
         if (current) setTestRetryAttempt(0);
-        if (current) setTestRunsState({ projectKey, runs: body.runs ?? [] });
+        if (current) setTestRunsState({ projectKey, runs: runsBody.runs ?? [] });
         if (current) {
           setTestCounts(testStatusCounts(projectId, environments, domains, status.cases));
           setCurrentTestEvidence({ projectKey, observedAt: status.observedAt, cases: status.cases });
@@ -102,11 +99,9 @@ export function RoadmapPanel({ projectKey, projectId, projectName, environments,
     const matchingCommit = matchingRun?.commit;
     if (!matchingRun || !matchingCommit || (tagTestEvidence?.projectKey === projectKey && tagTestEvidence.tag === selectedTag && tagTestEvidence.runId === matchingRun.runId)) return;
     const controller = new AbortController();
-    void fetch(`/api/test-runs/${encodeURIComponent(matchingRun.runId)}?${new URLSearchParams({ projectKey })}`, { cache: "no-store", signal: controller.signal })
-      .then(async response => {
-        const body = await response.json() as { cases?: TestCaseResult[]; error?: string };
-        if (!response.ok) throw new Error(body.error || `读取 ${selectedTag} 的测试证据失败`);
-        if (!controller.signal.aborted) setTagTestEvidence({ projectKey, tag: selectedTag, runId: matchingRun.runId, commit: matchingCommit, cases: body.cases || [] });
+    void orpc.testRuns.read({ projectKey, runId: matchingRun.runId }, { signal: controller.signal })
+      .then(body => {
+        if (!controller.signal.aborted) setTagTestEvidence({ projectKey, tag: selectedTag, runId: matchingRun.runId, commit: matchingCommit, cases: (body as { cases?: TestCaseResult[] }).cases || [] });
       })
       .catch(() => undefined);
     return () => controller.abort();
@@ -128,10 +123,9 @@ export function RoadmapPanel({ projectKey, projectId, projectName, environments,
       const requestController = new AbortController();
       controller = requestController;
       if (initial) setVersionsLoading(true);
-      void fetch(`/api/roadmap?${new URLSearchParams({ projectKey, previous: "1" })}`, { cache: "no-store", signal: requestController.signal })
-        .then(async response => {
-        const body = await response.json() as VersionListResponse;
-        if (!response.ok) throw new Error(body.error || "读取上一版本失败");
+      void orpc.roadmap.versions({ projectKey, currentTag: "" }, { signal: requestController.signal })
+        .then(raw => {
+        const body = raw as unknown as VersionListResponse;
         if (active) {
           setResolvedCurrentTag(body.currentTag ?? null);
           setVersions(body.versions ?? []);
@@ -141,10 +135,9 @@ export function RoadmapPanel({ projectKey, projectId, projectName, environments,
             roadmapRefreshController?.abort();
             const roadmapController = new AbortController();
             roadmapRefreshController = roadmapController;
-            void fetch(`/api/roadmap?${new URLSearchParams({ projectKey })}`, { cache: "no-store", signal: roadmapController.signal })
-              .then(async response => {
-                const roadmapBody = await response.json() as RoadmapResponse;
-                if (!response.ok) throw new Error(roadmapBody.error || "读取项目任务失败");
+            void orpc.roadmap.read({ projectKey, includeFull: true }, { signal: roadmapController.signal })
+              .then(raw => {
+                const roadmapBody = raw as unknown as RoadmapResponse;
                 if (active && !roadmapController.signal.aborted) setRoadmap(roadmapBody);
               })
               .catch(() => undefined);
@@ -175,9 +168,7 @@ export function RoadmapPanel({ projectKey, projectId, projectName, environments,
     setEarlierVersionsLoading(true);
     setEarlierVersionsError("");
     try {
-      const response = await fetch(`/api/roadmap?${new URLSearchParams({ projectKey, earlier: "1", beforeTag })}`, { cache: "no-store" });
-      const body = await response.json() as VersionListResponse;
-      if (!response.ok) throw new Error(body.error || "读取更早版本失败");
+      const body = await orpc.roadmap.versions({ projectKey, beforeTag }) as unknown as VersionListResponse;
       setVersions(current => [...current, ...body.versions.filter(version => !current.some(item => item.tag === version.tag))]);
       setEarlierVersionsLoaded(true);
       setHasEarlierVersions(false);
@@ -192,10 +183,9 @@ export function RoadmapPanel({ projectKey, projectId, projectName, environments,
     if (!selected.startsWith("tag:")) return;
     const tag = selected.slice(4);
     const controller = new AbortController();
-    void fetch(`/api/roadmap?${new URLSearchParams({ projectKey, tag })}`, { cache: "no-store", signal: controller.signal })
-      .then(async response => {
-        const body = await response.json() as VersionPlanResponse;
-        if (!response.ok) throw new Error(body.error || `读取 ${tag} 的 Plan 失败`);
+    void orpc.roadmap.versions({ projectKey, tag }, { signal: controller.signal })
+      .then(raw => {
+        const body = raw as unknown as VersionPlanResponse;
         setVersionPlan(body);
         setVersions(current => current.map(version => version.tag === tag ? { ...version, summary: body.launchPlan?.summary ?? "", overview: body.launchPlan?.overview ?? "" } : version));
       })
@@ -232,15 +222,14 @@ export function RoadmapPanel({ projectKey, projectId, projectName, environments,
     try {
       const response = await fetch("/api/mcp", {
         method: "POST", headers: { "content-type": "application/json", accept: "application/json, text/event-stream" },
-        body: JSON.stringify({ jsonrpc: "2.0", id: Date.now(), method: "tools/call", params: { name: "apply_project_roadmap_changes", arguments: { projectKey, changes } } }),
+        body: JSON.stringify({ jsonrpc: "2.0", id: Date.now(), method: "tools/call", params: { name: "update_roadmap", arguments: { projectKey, changes } } }),
       });
       const payload = await response.text();
       const message = payload.split("\n").find(line => line.startsWith("data: "));
       const result = message ? JSON.parse(message.slice(6)) as { result?: { isError?: boolean; content?: Array<{ text?: string }> } } : null;
       if (!response.ok || !result || result.result?.isError) throw new Error(result?.result?.content?.[0]?.text || "保存里程碑状态失败");
-      const refreshed = await fetch(`/api/roadmap?${new URLSearchParams({ projectKey })}`, { cache: "no-store" });
-      if (!refreshed.ok) throw new Error("读取更新后的里程碑失败");
-      setRoadmap(await refreshed.json() as RoadmapResponse);
+      const refreshed = await orpc.roadmap.read({ projectKey, includeFull: true });
+      setRoadmap(refreshed as unknown as RoadmapResponse);
     } catch (cause) {
       setMilestoneStatusError(cause instanceof Error ? cause.message : "保存里程碑状态失败");
     }
@@ -253,9 +242,8 @@ export function RoadmapPanel({ projectKey, projectId, projectName, environments,
       const message = payload.split("\n").find(line => line.startsWith("data: "));
       const result = message ? JSON.parse(message.slice(6)) as { result?: { isError?: boolean; content?: Array<{ text?: string }> } } : null;
       if (!response.ok || !result || result.result?.isError) throw new Error(result?.result?.content?.[0]?.text || "里程碑测试或 GitHub 保存失败");
-      const refreshed = await fetch(`/api/roadmap?${new URLSearchParams({ projectKey })}`, { cache: "no-store" });
-      if (!refreshed.ok) throw new Error("读取更新后的里程碑失败");
-      setRoadmap(await refreshed.json() as RoadmapResponse);
+      const refreshed = await orpc.roadmap.read({ projectKey, includeFull: true });
+      setRoadmap(refreshed as unknown as RoadmapResponse);
     } catch (cause) {
       setMilestoneStatusError(cause instanceof Error ? cause.message : "里程碑测试或 GitHub 保存失败");
     }
@@ -271,9 +259,20 @@ export function RoadmapPanel({ projectKey, projectId, projectName, environments,
     </button>
   </>, toolbarActionsTarget) : null;
   return <>
+    {guide && createPortal(
+      <ProjectWorkflowOverlay {...guide} projectKey={projectKey} document={error ? null : roadmap?.document ?? null}
+        roadmapError={error} runs={testRuns} onOpenDocument={onOpenDocument} onOpenTask={task => {
+          if (selected !== "current") {
+            setSelected("current");
+            onSelectedVersionChange?.("current");
+          }
+          onSelectTask(task);
+        }} />,
+      guide.target,
+    )}
     {versionSelector}
     {toolbarActions}
-    <section className="project-plan-column project-plan-layout project-plan-single-panel" aria-label="项目里程碑">
+    {!hideMilestones && <section className="project-plan-column project-plan-layout project-plan-single-panel" aria-label="项目里程碑">
       <ScrollFadeViewport className="project-plan-content-region" viewportClassName="project-plan-pane__body" aria-live="polite">
         {selected === "current" && loading ? <p className="workbench-empty">正在读取项目里程碑…</p>
           : selected === "current" && error ? <p className="project-plan-pane__error" role="alert">{error}</p>
@@ -285,7 +284,7 @@ export function RoadmapPanel({ projectKey, projectId, projectName, environments,
         {selectedTag && selectedVersion && activeVersionPlan?.hasSnapshot && <a className="project-plan-milestone-history" href={selectedVersion.url} target="_blank" rel="noreferrer">在 GitHub 查看版本</a>}
       </ScrollFadeViewport>
       {versionsLoading ? <footer className="project-plan-github-status" role="status">正在向 GitHub 拉取上一版本…</footer> : null}
-    </section>
+    </section>}
     {readerTarget && readerTask ? createPortal(
       <CurrentVersionTaskDetail key={readerTask.id} task={readerTask} milestones={milestonesToShow ?? []} testTree={testTree}
         hasTestRun={relevantTestEvidence} testCommit={evidenceCommit} projectName={projectName} environments={environments}

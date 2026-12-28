@@ -1,7 +1,7 @@
 import type { McpServer } from "@modelcontextprotocol/server";
 import { z } from "zod";
-import { applyProjectRoadmapPatch, listGitHubLaunchVersions, publishProjectRelease, RoadmapError, readGitHubLaunchPlan, readProjectRoadmap, readProjectMilestone, readProjectTask, listProjectRoadmapTasks } from "./roadmapService";
-import { projectMilestoneSchema, launchPlanTaskSchema } from "./roadmapContract";
+import { applyProjectRoadmapPatch, listGitHubLaunchVersions, listEarlierGitHubLaunchVersions, listPreviousGitHubLaunchVersion, publishProjectRelease, RoadmapError, readGitHubLaunchPlan, readProjectRoadmap } from "./roadmapService";
+import { projectMilestoneSchema, launchPlanTaskSchema, launchPlanSchema, roadmapReadOptionsSchema, versionsReadOptionsSchema } from "./roadmapContract";
 import { runAcceptanceGate, runProjectTests } from "../ProjectValidation/testRunService";
 import type { TestRunReport } from "../ProjectValidation/testRunContract";
 import { resolveProjectDirectory } from "./localWorkspaceData";
@@ -27,6 +27,11 @@ export async function completeTaskWithTestReport(projectKey: string, taskId: str
 const taskFieldsSchema = launchPlanTaskSchema.omit({ id: true }).partial().strict().refine(value => Object.keys(value).length > 0, "fields 不能为空");
 const milestoneFieldsSchema = projectMilestoneSchema.omit({ id: true }).partial().strict().refine(value => Object.keys(value).length > 0, "fields 不能为空");
 const roadmapEntityOperationSchema = z.discriminatedUnion("op", [
+  z.object({ op: z.literal("repair_document"), document: z.unknown().describe("仅单项修复，提交完整 Roadmap，服务端校验结构与引用") }).strict(),
+  z.object({ op: z.literal("update_plan"), fields: z.object({
+    tag: launchPlanSchema.shape.tag, summary: launchPlanSchema.shape.summary.optional(),
+    overview: z.string().optional(), milestoneIds: launchPlanSchema.shape.milestoneIds.optional(),
+  }).strict().refine(fields => Object.keys(fields).length > 0, "fields 不能为空") }).strict(),
   z.object({ op: z.literal("add_task"), task: launchPlanTaskSchema }).strict(),
   z.object({ op: z.literal("reorder_tasks"), taskIds: z.array(z.string().min(1)).min(1) }).strict(),
   z.object({ op: z.literal("update_task"), taskId: z.string().min(1), fields: taskFieldsSchema }).strict(),
@@ -146,150 +151,51 @@ export function registerProjectRoadmapMcpTools(server: McpServer): void {
       finally { projectsSavingCheckpoint.delete(projectKey); }
     },
   );
-  server.registerTool(
-    "list_project_launch_versions",
-    {
-      title: "列出 Launch Plan 版本",
-      description: "列出已发布 Tags 与 Launch Plan 概述；结果缓存在 Frontend 进程内存，refresh=true 强制更新。",
-      inputSchema: z.object({ projectKey: z.string().min(1).describe("项目目录 ID，例如 019-superwork"), refresh: z.boolean().optional() }),
-    },
-    async ({ projectKey, refresh }) => {
-      try {
-        const data = await listGitHubLaunchVersions(projectKey, refresh);
-        return result({ versions: data.versions });
+  server.registerTool("read_versions", {
+    title: "读取版本计划",
+    description: "分页列出发布版本，或读取指定 Tag 的计划；支持 currentTag、beforeTag 和 refresh。",
+    inputSchema: versionsReadOptionsSchema,
+  }, async ({ projectKey, currentTag, beforeTag, tag, offset = 0, limit = 20, refresh }) => {
+    try {
+      if (tag) return result(await readGitHubLaunchPlan(projectKey, tag));
+      const data = currentTag ? await listPreviousGitHubLaunchVersion(projectKey, currentTag)
+        : beforeTag ? await listEarlierGitHubLaunchVersions(projectKey, beforeTag)
+        : await listGitHubLaunchVersions(projectKey, refresh);
+      const total = data.versions.length;
+      return result({ ...data, total, offset, nextOffset: offset + limit < total ? offset + limit : null,
+        versions: data.versions.slice(offset, offset + limit) });
+    } catch (error) { return errorResult(error); }
+  });
+  server.registerTool("read_roadmap", {
+    title: "读取路线图",
+    description: "读取当前版本、里程碑和任务状态索引；milestoneId 选择单个里程碑，includeFull 显式返回完整 Roadmap。",
+    inputSchema: roadmapReadOptionsSchema,
+  }, async ({ projectKey, milestoneId, includeFull }) => {
+    try {
+      const { document } = await readProjectRoadmap(projectKey);
+      if (milestoneId) {
+        const item = document.roadmap.milestones.find(x => x.id === milestoneId);
+        if (!item) throw new RoadmapError(`找不到里程碑：${milestoneId}`, "NOT_FOUND");
+        return result(item);
       }
-      catch (error) { return errorResult(error); }
-    },
-  );
-
-  server.registerTool(
-    "read_project_launch_plan",
-    {
-      title: "读取历史 Launch Plan",
-      description: "读取指定 Tag 的 Launch Plan 快照。",
-      inputSchema: z.object({ projectKey: z.string().min(1), tag: z.string().min(1).max(200) }).strict(),
-    },
-    async ({ projectKey, tag }) => {
-      try {
-        const plan = await readGitHubLaunchPlan(projectKey, tag);
-        return result({
-          tag: plan.tag,
-          commit: plan.commit,
-          plan: plan.launchPlan,
-        });
-      }
-      catch (error) { return errorResult(error); }
-    },
-  );
-
-  server.registerTool(
-    "read_project_roadmap",
-    {
-      title: "读取 Roadmap",
-      description: "默认返回里程碑和任务状态索引，不含完整任务正文及验收证据；includeFull=true 显式读取完整文档。单项请使用 read_project_milestone/read_project_task。",
-      inputSchema: z.object({ projectKey: z.string().min(1).describe("项目目录 ID，例如 019-superwork"), includeFull: z.boolean().optional() }).strict(),
-    },
-    async ({ projectKey, includeFull }) => {
-      try {
-        const roadmap = await readProjectRoadmap(projectKey);
-        const document = roadmap.document;
-        return result(includeFull ? document : {
-          projectKey,
-          milestones: document.roadmap.milestones.map(({ id, title, status }) => ({ id, title, status })),
-          current: {
-            tag: document.launchPlans.current.tag,
-            summary: document.launchPlans.current.summary,
-            milestoneIds: document.launchPlans.current.milestoneIds,
-            tasks: document.launchPlans.current.tasks.map(({ id, title, status, milestoneIds }) => ({ id, title, status, milestoneIds })),
-          },
-        });
-      }
-      catch (error) { return errorResult(error); }
-    },
-  );
-
-  server.registerTool(
-    "read_project_milestone",
-    {
-      title: "读取单个路线图里程碑",
-      description: "按稳定里程碑 ID 返回一个里程碑及其正文。",
-      inputSchema: z.object({ projectKey: z.string().min(1), milestoneId: z.string().min(1) }).strict(),
-    },
-    async ({ projectKey, milestoneId }) => {
-      try { return result(await readProjectMilestone(projectKey, milestoneId)); }
-      catch (error) { return errorResult(error); }
-    },
-  );
-
-  server.registerTool(
-    "read_project_task",
-    {
-      title: "读取单个路线图任务",
-      description: "按稳定任务 ID 读取任务。默认省略历史验收证据；可选择摘要或分页读取证据。",
-      inputSchema: z.object({
-        projectKey: z.string().min(1), taskId: z.string().min(1),
-        evidence: z.enum(["omit", "summary", "full", "page"]).optional(),
-        evidenceOffset: z.number().int().min(0).optional(), evidenceLimit: z.number().int().min(1).max(100).optional(),
-      }).strict(),
-    },
-    async ({ projectKey, taskId, evidence, evidenceOffset, evidenceLimit }) => {
-      try { return result(await readProjectTask(projectKey, taskId, { evidence, evidenceOffset, evidenceLimit })); }
-      catch (error) { return errorResult(error); }
-    },
-  );
-
-  server.registerTool(
-    "list_project_tasks",
-    {
-      title: "筛选和分页读取路线图任务",
-      description: "可按里程碑筛选并分页读取任务；验收证据默认省略。",
-      inputSchema: z.object({
-        projectKey: z.string().min(1), milestoneId: z.string().min(1).optional(),
-        offset: z.number().int().min(0).optional(), limit: z.number().int().min(1).max(100).optional(),
-        evidence: z.enum(["omit", "summary", "full", "page"]).optional(),
-        evidenceOffset: z.number().int().min(0).optional(), evidenceLimit: z.number().int().min(1).max(100).optional(),
-      }).strict(),
-    },
-    async ({ projectKey, ...options }) => {
-      try { return result(await listProjectRoadmapTasks(projectKey, options)); }
-      catch (error) { return errorResult(error); }
-    },
-  );
-
-  server.registerTool(
-    "apply_project_roadmap_changes",
-    {
-      title: "按 ID 原子修改路线图",
-      description: "按稳定实体 ID 批量修改任务和里程碑。整批操作先在内存应用并通过完整结构和引用校验，再原子写入；返回变更 ID 与字段摘要。",
-      inputSchema: z.object({ projectKey: z.string().min(1), changes: z.array(roadmapEntityOperationSchema).min(1).max(100) }).strict(),
-    },
-    async ({ projectKey, changes }) => {
-      if (projectsSavingCheckpoint.has(projectKey)) return errorResult(new RoadmapError("项目正在执行完成或保存操作"));
-      try { return result(await applyProjectRoadmapPatch(projectKey, changes)); }
-      catch (error) { return errorResult(error); }
-    },
-  );
-
-  server.registerTool(
-    "apply_project_roadmap_patch",
-    {
-      title: "修改 Roadmap",
-      description: "用 JSON Patch 批量修改当前 Roadmap；返回变更路径，不回显补丁值。",
-      inputSchema: z.object({
-        projectKey: z.string().min(1),
-        patches: z.array(z.discriminatedUnion("op", [
-          z.object({ op: z.literal("add"), path: z.string(), value: z.unknown() }).strict(),
-          z.object({ op: z.literal("replace"), path: z.string(), value: z.unknown() }).strict(),
-          z.object({ op: z.literal("remove"), path: z.string() }).strict(),
-        ])).min(1).max(50),
-      }).strict(),
-    },
-    async ({ projectKey, patches }) => {
-      if (projectsSavingCheckpoint.has(projectKey)) return errorResult(new RoadmapError("项目正在执行完成或保存操作"));
-      try {
-        return result(await applyProjectRoadmapPatch(projectKey, patches));
-      }
-      catch (error) { return errorResult(error); }
-    },
-  );
+      const { tag, summary, milestoneIds, tasks } = document.launchPlans.current;
+      return result(includeFull ? document : {
+        projectKey,
+        milestones: document.roadmap.milestones.map(({ id, title, status }) => ({ id, title, status })),
+        current: { tag, summary, milestoneIds, tasks: tasks.map(({ id, title, status, milestoneIds }) => ({ id, title, status, milestoneIds })) },
+      });
+    } catch (error) { return errorResult(error); }
+  });
+  server.registerTool("update_roadmap", {
+    title: "更新路线图",
+    description: "按稳定 ID 原子更新里程碑、任务和计划；repair_document 仅用于修复无效旧文档。",
+    inputSchema: z.object({
+      projectKey: z.string().trim().min(1), changes: z.array(roadmapEntityOperationSchema).min(1).max(100),
+    }).strict(),
+  }, async ({ projectKey, changes }) => {
+    if (projectsSavingCheckpoint.has(projectKey)) return errorResult(new RoadmapError("项目正在执行完成或保存操作"));
+    try {
+      return result(await applyProjectRoadmapPatch(projectKey, changes));
+    } catch (error) { return errorResult(error); }
+  });
 }

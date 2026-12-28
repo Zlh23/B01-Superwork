@@ -33,7 +33,7 @@ test('focus tokens are stable and isolate prefixes and values', () => {
   assert.notEqual(focusToken('f', path), token);
 });
 
-test('Frontend and Backend communicate through HTTP; only DTO types cross the source boundary', async () => {
+test('Frontend queries Backend through oRPC and keeps runtime imports within the DTO boundary', async () => {
   const explorerFiles = await sourceFiles(path.join(projectRoot, 'Frontend/src/ProjectExplorer'));
   const workspaceLayout = await sourceFiles(path.join(projectRoot, 'Frontend/src/WorkspaceLayout'));
   const frontendFiles = await sourceFiles(path.join(projectRoot, 'Frontend/src'));
@@ -46,9 +46,9 @@ test('Frontend and Backend communicate through HTTP; only DTO types cross the so
   const runtimeImportFrom = (source, domains) => new RegExp(`import\\s+(?!type\\b)[^;]*?from\\s+["'][^"']*(?:@/(?:${domains})/|\\./(?:${domains})/|../(?:${domains})/)`).test(source);
 
   assert.equal(explorer.some(file => runtimeImportFrom(file.source, 'WorkspaceLayout')), false, 'ProjectExplorer must not import WorkspaceLayout at runtime');
-  assert.equal(frontend.some(file => runtimeImportFrom(file.source, 'ProjectData|ProjectValidation')), false, 'Frontend may consume Backend DTO types, but runtime requests must use HTTP');
+  assert.equal(frontend.some(file => runtimeImportFrom(file.source, 'ProjectData|ProjectValidation')), false, 'Frontend may consume Backend DTO types, but runtime requests must use oRPC');
   assert.equal(backend.some(file => runtimeImportFrom(file.source, 'ProjectExplorer|WorkspaceLayout|ProjectTestView')), false, 'Backend must not import Frontend runtime modules');
-  assert.ok(layout.some(file => /useProjectWorkspace/.test(file.source)), 'WorkspaceLayout composes the frontend project-workspace HTTP client');
+  assert.ok(layout.some(file => /useProjectWorkspace/.test(file.source)), 'WorkspaceLayout composes the frontend project-workspace client');
   assert.ok(layout.some(file => /useDocumentFocus/.test(file.source)), 'WorkspaceLayout owns document navigation');
 
   const apiRouteRoot = path.join(projectRoot, 'Frontend/app/api');
@@ -60,7 +60,10 @@ test('Frontend and Backend communicate through HTTP; only DTO types cross the so
   }
 
   const backendServer = await readFile(path.join(projectRoot, 'Backend/src/server.ts'), 'utf8');
-  for (const route of ['/api/mcp', '/api/projects', '/api/project', '/api/project/source', '/api/project/events', '/api/roadmap', '/api/test-runs']) {
-    assert.ok(backendServer.includes(`"${route}"`), `Backend HTTP server must dispatch ${route}`);
+  assert.match(backendServer, /new RPCHandler\(router\)/u, 'Backend serves the shared oRPC router');
+  assert.ok(backendServer.includes('"/api/mcp"'), 'Backend retains the MCP operation endpoint');
+  assert.ok(backendServer.includes('"/api/rpc/"'), 'Backend dispatches oRPC requests');
+  for (const route of ['/api/projects', '/api/project', '/api/project/source', '/api/project/events', '/api/roadmap', '/api/test-runs']) {
+    assert.equal(backendServer.includes(`"${route}"`), false, `Backend no longer serves legacy query route ${route}`);
   }
 });

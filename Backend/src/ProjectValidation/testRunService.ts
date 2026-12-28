@@ -1,5 +1,6 @@
 import { z } from "zod";
-import { randomUUID } from "node:crypto";
+import { publishReport, publishTest } from "./devConsole";
+import { createHash, randomUUID } from "node:crypto";
 import { spawn, spawnSync } from "node:child_process";
 import { mkdir, readFile, readdir, realpath, rename, stat, unlink, writeFile } from "node:fs/promises";
 import path from "node:path";
@@ -31,13 +32,15 @@ async function withProjectWriteQueue<T>(projectKey: string, operation: () => Pro
 }
 
 function assertProjectKey(value: string): void {
-  if (!value || value === "." || value === ".." || value.startsWith(".") || value.length > 255 || /[\\/\0]/u.test(value)) {
-    throw new Error("projectKey 必须是项目根目录下的直接子目录名");
+  if (value.split("/").some(part => !part || part.startsWith(".") || part.length > 255 || /[\\\0]/u.test(part))) {
+    throw new Error("projectKey 包含无效的目录名");
   }
 }
 
 function reportDirectory(projectKey: string): string {
   assertProjectKey(projectKey);
+  // Keep path-qualified keys in a separate namespace from single directory names.
+  if (projectKey.includes("/")) return path.join(reportRoot, ".nested", createHash("sha256").update(projectKey).digest("hex"));
   return path.join(reportRoot, projectKey);
 }
 
@@ -238,8 +241,8 @@ export async function resolveTestScopeFiles(projectKey: string, scope: TestRunSc
     .sort((left, right) => left.localeCompare(right));
 }
 
-const MAX_RUN_MS = 100_000;
-const MAX_ENTRY_MS = 75_000;
+export const MAX_RUN_MS = 300_000;
+export const MAX_ENTRY_MS = 75_000;
 const MAX_OUTPUT_CHARS = 10_000;
 
 /** Internal execution limits; the MCP operation always uses the bounded production defaults. */
@@ -284,6 +287,8 @@ async function executeCatalogEntry(projectDirectory: string, projectKey: string,
         stdio: ["ignore", "pipe", "pipe"],
         env: {
           ...process.env,
+          A01_PROJECT_ID: projectKey,
+          A01_RUN_ID: runId,
           SUPERWORK_TEST_PROJECT_KEY: projectKey,
           SUPERWORK_TEST_RUN_ID: runId,
         },
@@ -296,8 +301,31 @@ async function executeCatalogEntry(projectDirectory: string, projectKey: string,
         forceKill = setTimeout(() => stopChildProcess(child, "SIGKILL"), 1500);
         forceKill.unref();
       }, timeoutMs);
-      child.stdout.on("data", (chunk: Buffer) => { stdout = appendOutput(stdout, chunk); });
-      child.stderr.on("data", (chunk: Buffer) => { stderr = appendOutput(stderr, chunk); });
+      // Record output before the existing report preview is truncated.
+      let sequence = 0;
+      for (const stream of ["stdout", "stderr"] as const) {
+        const pipe = child[stream];
+        pipe.setEncoding("utf8");
+        let pending = "";
+        const emit = (text: string) => publishTest(projectKey, runId, "test.output",
+          entry.title + " · " + stream, { testId: entry.id, stream, output: text },
+          Date.now(), "stream/" + entry.id + "/" + sequence++);
+        pipe.on("data", (chunk: string) => {
+          if (stream === "stdout") stdout = appendOutput(stdout, Buffer.from(chunk));
+          else stderr = appendOutput(stderr, Buffer.from(chunk));
+          pending += chunk;
+          const end = pending.lastIndexOf("\n") + 1;
+          if (end) {
+            emit(pending.slice(0, end));
+            pending = pending.slice(end);
+          }
+          if (pending.length > 65536) {
+            emit(pending);
+            pending = "";
+          }
+        });
+        pipe.on("end", () => { if (pending) emit(pending); });
+      }
       child.once("error", error => {
         if (settled) return;
         settled = true;
@@ -387,6 +415,7 @@ export async function runProjectTests(projectKey: string, scope: ReportScope, li
   const startedAt = new Date().toISOString();
   const git = spawnSync("git", ["rev-parse", "HEAD"], { cwd: projectDirectory, encoding: "utf8", timeout: 2000 });
   const commit = git.status === 0 && /^[a-f0-9]{7,40}$/iu.test(git.stdout.trim()) ? git.stdout.trim() : null;
+  publishTest(projectKey, runId, "test.start", "Test run", { commit }, Date.parse(startedAt));
   const cases: TestCaseResult[] = [];
   const maxRunMs = limits.maxRunMs ?? MAX_RUN_MS;
   const maxEntryMs = limits.maxEntryMs ?? MAX_ENTRY_MS;
@@ -421,6 +450,9 @@ export async function runProjectTests(projectKey: string, scope: ReportScope, li
       };
     }
     executions.set(invocation, result);
+    if (!cached) publishTest(projectKey, runId, "test.output", entry.title, {
+      command: [...entry.command, ...entry.files], testId: entry.id, ...result,
+    }, Date.now(), "execution/" + executions.size);
     const noTests = entry.command.includes("--test") && /^(?:ℹ |# )?tests 0\s*$/mu.test(result.stdout);
     const { state, detail } = judgeResult(entry.judge, result, noTests);
     const output = [
@@ -662,14 +694,15 @@ export async function ingestTestRun(value: unknown): Promise<{ runId: string; st
   if (!isReport(value)) throw new Error("测试运行报告格式无效");
   await resolveProjectDirectory(value.projectKey);
   await withProjectWriteQueue(value.projectKey, () => persistReportUnlocked(value));
+  publishReport(value);
   return { runId: value.runId, stored: true };
 }
 
-export async function listProjectTestRuns(projectKey: string, limit = 30): Promise<TestRunSummary[]> {
+export async function listProjectTestRuns(projectKey: string, limit = 30, offset = 0): Promise<TestRunSummary[]> {
   await resolveProjectDirectory(projectKey);
   const index = await withProjectWriteQueue(projectKey, () => loadTestRunIndexUnlocked(projectKey));
   const directory = reportDirectory(projectKey);
-  const selected = index.runs.slice(0, Math.max(1, Math.min(100, limit)));
+  const selected = index.runs.slice(Math.max(0, offset), Math.max(0, offset) + Math.max(1, Math.min(101, limit)));
   const reports = await Promise.all(selected.map(async item => {
     try {
       const parsed: unknown = JSON.parse(await readFile(path.join(directory, `${item.runId}.json`), "utf8"));
@@ -827,7 +860,7 @@ export function testScopeIds(snapshot: Awaited<ReturnType<typeof loadSuperworkPr
 
 export function selectCurrentTestStatus(
   status: CurrentTestStatus,
-  options: { targetIds?: string[]; offset?: number; limit?: number } = {},
+  options: { targetIds?: string[]; offset?: number; limit?: number; compact?: boolean; includePassed?: boolean } = {},
 ) {
   const targetIds = options.targetIds ? new Set(options.targetIds) : null;
   const filtered = targetIds ? status.cases.filter(testCase => testCase.targetIds.some(id => targetIds.has(id))) : status.cases;
@@ -841,7 +874,9 @@ export function selectCurrentTestStatus(
     untested: filtered.filter(item => item.state === "untested").length,
   } : status.summary;
   const state = summary.failed > 0 ? "failed" : summary.total === 0 || summary.untested > 0 ? "untested" : summary.review ? "review" : "passed";
-  const cases = filtered.slice(offset, offset + limit).map(item => {
+  const ordered = options.compact && !options.includePassed ? filtered.filter(item => item.state !== "passed") : filtered;
+  const cases = ordered.slice(offset, offset + limit).map(item => {
+    if (options.compact) return { testId: item.testId, state: item.state, freshness: item.freshness, latestRunId: item.latestRunId };
     const expected = previewTestOutput(item.expectedOutput);
     const actual = previewTestOutput(item.actualOutput);
     const { events, ...summary } = item;
@@ -861,9 +896,10 @@ export function selectCurrentTestStatus(
     state,
     summary,
     targetIds: options.targetIds,
-    totalCases: filtered.length,
+    ...(options.compact && { runIds: [...new Set(filtered.map(item => item.latestRunId).filter(Boolean))] }),
+    totalCases: ordered.length,
     offset,
-    nextOffset: offset + cases.length < filtered.length ? offset + cases.length : null,
+    nextOffset: offset + cases.length < ordered.length ? offset + cases.length : null,
     cases,
   };
 }
@@ -917,14 +953,19 @@ export function summarizeNonPassingTestCases(cases: TestCaseResult[]) {
 
 export function selectProjectTestRunDetails(
   report: TestRunReport,
-  options: { testId?: string; offset?: number; limit?: number; includeRaw?: boolean } = {},
+  options: { testId?: string; offset?: number; limit?: number; includeRaw?: boolean; logOffset?: number; logLimit?: number } = {},
 ) {
   const filtered = options.testId ? report.cases.filter(item => item.testId === options.testId) : report.cases;
   if (options.testId && filtered.length === 0) throw new Error(`找不到测试项: ${options.testId}`);
   const offset = options.testId ? 0 : Math.max(0, options.offset ?? 0);
   const limit = Math.max(1, Math.min(50, options.limit ?? 5));
   const cases = filtered.slice(offset, offset + limit).map(item => {
-    if (options.includeRaw) return { ...item, eventCount: item.events.length };
+    if (options.includeRaw) {
+      const logOffset = Math.max(0, options.logOffset ?? 0);
+      const logLimit = Math.max(1, Math.min(50, options.logLimit ?? 20));
+      const events = item.events.slice(logOffset, logOffset + logLimit);
+      return { ...item, events, eventCount: item.events.length, logOffset, nextLogOffset: logOffset + events.length < item.events.length ? logOffset + events.length : null };
+    }
     const expected = previewTestOutput(item.expectedOutput);
     const actual = previewTestOutput(item.actualOutput);
     const { events, ...summary } = item;

@@ -2,7 +2,7 @@
   "id": "project-explorer",
   "environmentId": "frontend",
   "name": "ProjectExplorer",
-  "intro": "负责项目与 Environment/Domain 关系图、文档详情和源码阅读器。项目图从本项目所有 Environment 图的通信边界汇总派生，并使用 021 FAE 的 FreePortGraphCanvas 布局和渲染；Environment 图也使用该组件。Domain 文档区显示 Data 与 Feature，Interface 可从关系图聚焦后在阅读器查看。源码树作为设计分布详情的一部分，点击文件后由 SourceReader 读取。工作台共享布局树决定 Domain 内容区的嵌套平面关系，ProjectExplorer 的区域内容不自行排列工作台分栏。WorkspaceLayout 组合这些视图并提供选择回调；项目发现、文档加载与校验、源码读取、文件变更同步和文档写入由 ProjectData 提供。",
+  "intro": "负责项目与 Environment/Domain 关系图、文档详情和源码阅读器。项目图从本项目所有 Environment 图的通信边界汇总派生，并使用 A04 的 FreePortGraphCanvas 布局和渲染；Environment 图也使用该组件。Domain 文档区显示 Data 与 Feature，Interface 可从关系图聚焦后在阅读器查看。源码树作为设计分布详情的一部分，点击文件后由 SourceReader 读取。工作台共享布局树决定 Domain 内容区的嵌套平面关系，ProjectExplorer 的区域内容不自行排列工作台分栏。WorkspaceLayout 组合这些视图并提供选择回调；项目发现、文档加载与校验、源码读取、文件变更同步和文档写入由 ProjectData 提供。",
   "data": [],
   "features": [
     {
@@ -15,23 +15,23 @@
         },
         {
           "title": "接口与外部通信",
-          "contentMarkdown": "当前 Environment 的每个 Domain 及其已声明 Interface 都进入 021 FreePortGraph 模型：Domain 映射为 Node，Interface 映射为该 Node 的 Port；无连接的 Interface 也保留为可见 Port。跨 Environment 的目标 Interface 显示在对应 peer Environment 节点上，并连到本地真实调用 Domain。通信关系由接口声明和调用方绑定派生，不创建虚构 Interface；一个来源连接多个目标时，适配为一条带多个目标 Port 的逻辑 Edge，由 021 组件生成共享主干、分支和 junction。图上的 Interface Port 标签直接使用 Interface 文档的正式名称（title）；正式名称是所有 Superwork 项目的文档结构规则，最多六个计量字符，不通过 021 适配层另外生成缩写。详细协议和行为写在 Interface 的 subtitle、description 与 operations 中。\\n\\n021 FAE 是项目图中的外部 Environment（`021-fae`），不属于任何内部 Domain。其图画布、Algorithm A 布局、Node 尺寸、SelectMenu 与 ScrollFadeViewport 能力作为外部 Interface 登记，并按实际调用方绑定到 ProjectExplorer、ProjectData 或 WorkspaceLayout。Environment 图以外部 Environment 及其被消费的接口 Port 表示依赖，不在 Domain 卡片上叠加模块标签。"
+          "contentMarkdown": "当前 Environment 的每个 Domain 及其已声明 Interface 都进入 A04 FreePortGraph 模型：Domain 映射为 Node，Interface 映射为该 Node 的 Port；无连接的 Interface 也保留为可见 Port。跨 Environment 的目标 Interface 显示在对应 peer Environment 节点上，并连到本地真实调用 Domain。通信关系由接口声明和调用方绑定派生，不创建虚构 Interface；一个来源连接多个目标时，适配为一条带多个目标 Port 的逻辑 Edge，由 A04 组件生成共享主干、分支和 junction。图上的 Interface Port 标签直接使用 Interface 文档的正式名称（title）；正式名称是所有 Superwork 项目的文档结构规则，最多六个计量字符，不通过 A04 适配层另外生成缩写。详细协议和行为写在 Interface 的 subtitle、description 与 operations 中。\\n\\nA04 Algorithm 是项目图中的外部 Environment（`a04-algorithm`），不属于任何内部 Domain。其图画布、Algorithm A 布局、Node 尺寸、SelectMenu 与 ScrollFadeViewport 能力作为外部 Interface 登记，并按实际调用方绑定到 ProjectExplorer、ProjectData 或 WorkspaceLayout。Environment 图以外部 Environment 及其被消费的接口 Port 表示依赖，不在 Domain 卡片上叠加模块标签。"
         },
         {
           "title": "选择与呈现",
-          "contentMarkdown": "Environment、Domain 与 Interface 的选择由 019 适配器把 021 组件的 Node/Port 选择映射回真实文档 ID。点击 Environment peer 可切换 Environment；点击 Domain 或 Port 可聚焦对应 Domain 或 Interface 文档。Node 的完整可见 bounds（含卡片内留白）都是可选择命中区域，透明命中目标必须与 Node 的布局 bounds 使用相同坐标和尺寸；不能只把标题或 Port 的绘制图形当作 Node 命中目标。Fit、缩放、平移和父容器尺寸变化后，点击命中区域须继续与屏幕上绘制的 Node 对齐。Port 保持各自独立命中区域，点击 Port 选择 Interface 且不得冒泡成 Node 选择。Environment 简介和部署配置在图外上下文区显示；展示当前 Environment 自己的 `deploymentConfigs`，按配置分别显示目标平台、架构、运行时要求、准备步骤和启动方式；空数组显示“暂无部署配置”。"
+          "contentMarkdown": "Environment、Domain 与 Interface 的选择由 B01 适配器把 A04 组件的 Node/Port 选择映射回真实文档 ID。点击 Environment peer 可切换 Environment；点击 Domain 或 Port 可聚焦对应 Domain 或 Interface 文档。Node 的完整可见 bounds（含卡片内留白）都是可选择命中区域，透明命中目标必须与 Node 的布局 bounds 使用相同坐标和尺寸；不能只把标题或 Port 的绘制图形当作 Node 命中目标。Fit、缩放、平移和父容器尺寸变化后，点击命中区域须继续与屏幕上绘制的 Node 对齐。Port 保持各自独立命中区域，点击 Port 选择 Interface 且不得冒泡成 Node 选择。Environment 简介和部署配置在图外上下文区显示；展示当前 Environment 自己的 `deploymentConfigs`，按配置分别显示目标平台、架构、运行时要求、准备步骤和启动方式；空数组显示“暂无部署配置”。"
         },
         {
           "title": "图表操作",
-          "contentMarkdown": "项目图与 Environment 图均使用 021 FreePortGraphCanvas，填满各自父布局，按可用空间适配并支持滚轮缩放、拖动平移及图表控件操作。项目定位卡片，以及 Environment 名称、简介和部署配置信息位于图外，与画布同属父容器；Environment Group 只表示当前 Environment 的边界。Environment Group 左上角的名称文字使用该 Environment 的颜色；019 通过 Environment 图容器的局部呈现样式应用文字颜色，不改变 021 布局输入；Group 外框保持原来的中性色，不随文字着色。普通一对一 Edge 从来源 Node 的颜色渐变到目标 Node 的颜色；扇出 Edge 的共享主干保持来源颜色语义，各分支渐变到对应目标 Node。Edge 穿过 Environment Group 或 Domain Node 的边界时，在边框对应位置使用该容器或 Node 的背景色形成小段断口，使连线视觉上穿过边框且保持连续可见。"
+          "contentMarkdown": "项目图与 Environment 图均使用 A04 FreePortGraphCanvas，填满各自父布局，按可用空间适配并支持滚轮缩放、拖动平移及图表控件操作。项目定位卡片，以及 Environment 名称、简介和部署配置信息位于图外，与画布同属父容器；Environment Group 只表示当前 Environment 的边界。Environment Group 左上角的名称文字使用该 Environment 的颜色；B01 通过 Environment 图容器的局部呈现样式应用文字颜色，不改变 A04 布局输入；Group 外框保持原来的中性色，不随文字着色。普通一对一 Edge 从来源 Node 的颜色渐变到目标 Node 的颜色；扇出 Edge 的共享主干保持来源颜色语义，各分支渐变到对应目标 Node。Edge 穿过 Environment Group 或 Domain Node 的边界时，在边框对应位置使用该容器或 Node 的背景色形成小段断口，使连线视觉上穿过边框且保持连续可见。"
         },
         {
           "title": "Domain 双向回调",
-          "contentMarkdown": "接口声明的双向调用（`communications` 中 `bidirectional: true`）与独立的 Domain 回调协作（`callbackRelations`）都在 Environment 图中使用 021 FreePortGraphCanvas 的单条双向 Edge 表示。线路在两端显示箭头，但适配器只生成一条逻辑关系、一条路由和一个关系 ID，不复制成两条相反方向的边。普通单向接口调用维持单向箭头。"
+          "contentMarkdown": "接口声明的双向调用（`communications` 中 `bidirectional: true`）与独立的 Domain 回调协作（`callbackRelations`）都在 Environment 图中使用 A04 FreePortGraphCanvas 的单条双向 Edge 表示。线路在两端显示箭头，但适配器只生成一条逻辑关系、一条路由和一个关系 ID，不复制成两条相反方向的边。普通单向接口调用维持单向箭头。"
         },
         {
           "title": "Algorithm B 后台布局与缓存",
-          "contentMarkdown": "019 后端通过 Node.js worker 执行 021 共享的 TypeScript Algorithm B。候选评分在 Node.js CPU 上完成，精确路由与几何验收由 021 TypeScript 实现完成；结果按照图结构与算法版本计算缓存身份，后端在缺少匹配快照时异步生成并保存，前端只读取布局快照。"
+          "contentMarkdown": "B01 后端通过 Node.js worker 执行 A04 共享的 TypeScript Algorithm B。候选评分在 Node.js CPU 上完成，精确路由与几何验收由 A04 TypeScript 实现完成；结果按照图结构与算法版本计算缓存身份，后端在缺少匹配快照时异步生成并保存，前端只读取布局快照。"
         }
       ]
     },
@@ -77,15 +77,15 @@
       "sections": [
         {
           "title": "空间测量",
-          "contentMarkdown": "Project 与每个 Environment 图均以规范化 FreePortGraph 输入计算稳定指纹，布局结果按项目/图作用域保存在项目 `.Superwork/layouts/<engine-version>/`。当前布局使用 021 FreePortGraphCanvas 的 Algorithm B；布局引擎版本、图输入与固定间距共同决定快照键。Algorithm B 以 720×360 作为软目标，图可以超出目标，评分同时考虑面积、目标尺寸偏差、总线长、转折与交叉，不因超过软目标而判为硬约束失败。节点位置、Port 方向/顺序与正交路径共同参与搜索；交叉计入评分，Node/Port/Group 避让、正交路径与线路间距按硬几何规则验收。父视口只影响 Fit/缩放。"
+          "contentMarkdown": "Project 与每个 Environment 图均以规范化 FreePortGraph 输入计算稳定指纹，布局结果按项目/图作用域保存在项目 `.Superwork/layouts/<engine-version>/`。当前布局使用 A04 FreePortGraphCanvas 的 Algorithm B；布局引擎版本、图输入与固定间距共同决定快照键。Algorithm B 以 720×360 作为软目标，图可以超出目标，评分同时考虑面积、目标尺寸偏差、总线长、转折与交叉，不因超过软目标而判为硬约束失败。节点位置、Port 方向/顺序与正交路径共同参与搜索；交叉计入评分，Node/Port/Group 避让、正交路径与线路间距按硬几何规则验收。父视口只影响 Fit/缩放。"
         },
         {
           "title": "布局实现",
-          "contentMarkdown": "ProjectExplorer 在前端从 Superwork 关系数据构造与 Backend 预计算一致的 Project/Environment FreePortGraph。Backend 以 Node.js 复用 021 Algorithm B，发现图输入或算法版本缺少匹配快照时在后台队列中计算，并原子写入项目 `.Superwork/layouts/<engine-version>/`；每个 Project/Environment scope 使用独立文件。相同输入和算法版本直接读取快照；输入变化后排队重算并替换当前 scope 的快照。前端只以 GET 读取匹配输入指纹的快照和 queued/running/failed 状态，不在浏览器计算或回写。"
+          "contentMarkdown": "ProjectExplorer 在前端从 Superwork 关系数据构造与 Backend 预计算一致的 Project/Environment FreePortGraph。Backend 以 Node.js 复用 A04 Algorithm B，发现图输入或算法版本缺少匹配快照时在后台队列中计算，并原子写入项目 `.Superwork/layouts/<engine-version>/`；每个 Project/Environment scope 使用独立文件。相同输入和算法版本直接读取快照；输入变化后排队重算并替换当前 scope 的快照。前端只以 GET 读取匹配输入指纹的快照和 queued/running/failed 状态，不在浏览器计算或回写。"
         },
         {
           "title": "连线与标签",
-          "contentMarkdown": "项目图只从所有 Environment 图派生 Environment 节点和节点间通信方向；相同方向关系合并为 Node-to-Node Edge，不创建或显示用于标记关系的虚构 Port，也不展示 Interface 明细或关系数量。Environment 图的 Edge 由 019 根据接口声明与调用方绑定构造，保留每个目标 Port；一对多关系以单条逻辑 Edge 输入，由 021 组件完成共享主干、分支和 junction 路由。最终评估覆盖完整图的 Interface 顺序、节点避让、所有线路交叉及分支回折。项目图和 Environment 图的 Node、Port、Group 外观及连线布局均由 021 组件负责。"
+          "contentMarkdown": "项目图只从所有 Environment 图派生 Environment 节点和节点间通信方向；相同方向关系合并为 Node-to-Node Edge，不创建或显示用于标记关系的虚构 Port，也不展示 Interface 明细或关系数量。Environment 图的 Edge 由 B01 根据接口声明与调用方绑定构造，保留每个目标 Port；一对多关系以单条逻辑 Edge 输入，由 A04 组件完成共享主干、分支和 junction 路由。最终评估覆盖完整图的 Interface 顺序、节点避让、所有线路交叉及分支回折。项目图和 Environment 图的 Node、Port、Group 外观及连线布局均由 A04 组件负责。"
         }
       ]
     },
@@ -95,11 +95,11 @@
       "sections": [
         {
           "title": "组件契约",
-          "contentMarkdown": "WorkspaceLayout 组合 EnvironmentPanel、DomainPanel、MarkdownView、ProjectGraphView、InterfaceFeatureDetails、DataDetails、FeatureDetails、SourceTree、ProjectDockBar 与 SourceReader。它们属于同一组聚合组件接口，在“组件接口”中各占一行，分别描述各自的 props、渲染结果、备注与示例。SourceTree 嵌入设计分布详情；工作台 Domain 主内容只呈现 Data 和 Feature，Interface 通过图中 Port 聚焦后在阅读器查看。不要把每个组件拆成独立 Interface；不同的 HTTP/MCP 契约或具有独立调用边界的能力仍单独建 Interface。项目选择菜单展开后覆盖下方工作区内容，不受任务栏或分栏祖先容器裁剪；项目较多时菜单在自身视口内滚动。\n\nProjectDockBar 使用 021 FAE 的 @021/frontend-engine-ui/SelectMenu 提供受控选择、键盘与焦点管理、portal 菜单及边界定位；019 提供项目选项和当前项目，并保留自己的加载、错误与选择行为。EnvironmentGraphSpaceCanvas 使用 021 FAE 的 FreePortGraphCanvas 呈现 Environment 图并在组件内部通过 Worker 计算布局；019 负责把项目图关系映射为 FreePortGraph 并将选择结果映射回文档实体。WorkspaceLayout 的 ScrollFadeViewport 是 021 FAE ScrollFadeViewport 的纯样式适配层，用于任务列表、任务上下文/关联和 Plan 内容滚动；019 保留已有 CSS 类、渐隐色和布局。019 在 Frontend/app/layout.tsx 显式导入 FAE 的 transparent-scrollbars.css，让全局滚动槽背景透明、滑块仍可见；该样式不替换原生滚动行为。021 FAE 作为项目图中的外部 Environment，通过其 FreePort Graph Canvas、UI 组件和滚动条样式 Interface 被实际调用；它不是 ProjectExplorer 或 WorkspaceLayout Domain 所拥有的模块。通用交互能力归 FAE，项目数据、关系映射、状态、文案与组件布局样式归 019。"
+          "contentMarkdown": "WorkspaceLayout 组合 EnvironmentPanel、DomainPanel、MarkdownView、ProjectGraphView、InterfaceFeatureDetails、DataDetails、FeatureDetails、SourceTree、ProjectDockBar 与 SourceReader。它们属于同一组聚合组件接口，在“组件接口”中各占一行，分别描述各自的 props、渲染结果、备注与示例。SourceTree 嵌入设计分布详情；工作台 Domain 主内容只呈现 Data 和 Feature，Interface 通过图中 Port 聚焦后在阅读器查看。不要把每个组件拆成独立 Interface；不同的 HTTP/MCP 契约或具有独立调用边界的能力仍单独建 Interface。项目选择菜单展开后覆盖下方工作区内容，不受任务栏或分栏祖先容器裁剪；项目较多时菜单在自身视口内滚动。\n\nProjectDockBar 从 @a03/workspace-ui 导入 SelectMenu， 提供受控选择、键盘与焦点管理、portal 菜单及边界定位；B01 提供项目选项和当前项目，并保留自己的加载、错误与选择行为。EnvironmentGraphSpaceCanvas 使用 A04 Algorithm 的 FreePortGraphCanvas 呈现 Environment 图并在组件内部通过 Worker 计算布局；B01 负责把项目图关系映射为 FreePortGraph 并将选择结果映射回文档实体。WorkspaceLayout 的 ScrollFadeViewport 是 A03 ScrollFadeViewport 的纯样式适配层，用于任务列表、任务上下文/关联和 Plan 内容滚动；B01 保留已有 CSS 类、渐隐色和布局。B01 在 Frontend/app/layout.tsx 显式导入 A03 的 transparent-scrollbars.css，让全局滚动槽背景透明、滑块仍可见；该样式不替换原生滚动行为。图画布和图算法归 A04，通用控件、工作区布局和样式归 A03，项目数据、关系映射、状态、文案与组件布局样式归 B01。"
         },
         {
           "title": "组件回调契约",
-          "contentMarkdown": "组件接口中的回调由 WorkspaceLayout 注册、ProjectExplorer 组件在交互时触发，例如 EnvironmentPanel.onDocsFocus、DomainPanel.onDocsFocus/onOpenFeaturesChange/onSelectFeature/onSelectInterface、SourceTree.onFileSelect、SourceReader.onDiagnosticError、ProjectDockBar.onRefreshProjects/onSelect。它们是“组件接口”自身的契约，不再单独登记 callbackRelations。项目图将这个 Interface 与 WorkspaceLayout 之间的调用关系画成双向箭头，以表达组件接收回调并触发回调；这不表示两个 Domain 之间存在另一条独立接口。ProjectGraphView 的节点选择回调仅在 ProjectExplorer 内部组合。EnvironmentGraphSpaceCanvas 接收 021 的 Node/Port 选择事件，并映射为本地 Environment、Domain 或 Interface 的文档选择回调。"
+          "contentMarkdown": "组件接口中的回调由 WorkspaceLayout 注册、ProjectExplorer 组件在交互时触发，例如 EnvironmentPanel.onDocsFocus、DomainPanel.onDocsFocus/onOpenFeaturesChange/onSelectFeature/onSelectInterface、SourceTree.onFileSelect、SourceReader.onDiagnosticError、ProjectDockBar.onSelect。它们是“组件接口”自身的契约，不再单独登记 callbackRelations。项目图将这个 Interface 与 WorkspaceLayout 之间的调用关系画成双向箭头，以表达组件接收回调并触发回调；这不表示两个 Domain 之间存在另一条独立接口。ProjectGraphView 的节点选择回调仅在 ProjectExplorer 内部组合。EnvironmentGraphSpaceCanvas 接收 A04 的 Node/Port 选择事件，并映射为本地 Environment、Domain 或 Interface 的文档选择回调。 ProjectDockBar 使用 folders 组织可展开的两层项目菜单，只有选择项目才调用 onSelect(id)。"
         }
       ]
     },
@@ -113,7 +113,7 @@
         },
         {
           "title": "入口与 overlay",
-          "contentMarkdown": "项目定位由固定位置的“项目说明”按钮打开。按钮节点位于工作台根层；打开后按定位锚点坐标浮在 overlay 之上并切换为“关闭”，保持原有位置和尺寸且不被浮层挡住。项目定位内容在该按钮下方；工作流列表位于左下，所选指南说明在右侧。分栏复用 0.21 ResizableSplit，左右与左侧上下区域均可拖动并支持键盘操作；内容区域不绘制卡片边框或底色，只保留外层 overlay 和分隔线。"
+          "contentMarkdown": "项目定位按钮在工作台根层固定显示。点击后以覆盖层呈现“概览、任务、工作流、资料”四个页签，左侧目录与右侧详情可拖动调整；窄屏改为上下排列。概览和任务读取当前 Roadmap，任务可切换现有右侧阅读器，相关文档会定位到原工作台。工作流正文完整显示；资料按启动说明、登记测试、原生测试、归档预览、模块清单和版本文档组织。登记测试按测试清单中的完整 ID 匹配，原生子用例按文件分组。归档预览通过 project.archivePreview 只读读取当前项目根目录的 Git 状态，不提交文件；非 Git 目录显示可理解的错误。关闭按钮或 Escape 关闭浮层，保留已有底层工作台焦点。"
         },
         {
           "title": "面向人和 Agent 的内容",
@@ -149,7 +149,7 @@
           "name": "ProjectGraphView(props)",
           "input": "ProjectGraphViewProps",
           "output": "ReactElement",
-          "description": "呈现项目关系图，输入仅由所有 Environment 图的跨环境关系归纳生成，并使用 021 FreePortGraphCanvas；传入 environmentId 时呈现对应 Environment 的 021 关系图。",
+          "description": "呈现项目关系图，输入仅由所有 Environment 图的跨环境关系归纳生成，并使用 A04 FreePortGraphCanvas；传入 environmentId 时呈现对应 Environment 的 A04 关系图。",
           "inputExample": "<ProjectGraphView graph={graph} projectPurpose={roadmap.purpose} onSelectEnvironment={openEnvironment} />",
           "outputExample": "<div className=\"project-graph__canvas--project-engine\"><FreePortGraphCanvas graph={derivedEnvironmentRelations} /></div> 或 <div className=\"project-graph__canvas--environment-engine\"><FreePortGraphCanvas graph={environmentGraph} /></div>"
         },

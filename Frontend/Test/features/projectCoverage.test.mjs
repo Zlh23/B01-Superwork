@@ -46,7 +46,7 @@ superworkTest(
     const onboarding = readFileSync(path.join(projectRoot, "README.md"), "utf8");
     assert.match(onboarding, /Agent\/src\/AgentSkills/u);
     assert.match(onboarding, /\.agents\/skills/u);
-    assert.match(onboarding, /codex mcp add 019-superwork --url http:\/\/127\.0\.0\.1:9664\/api\/mcp/u);
+    assert.match(onboarding, /codex mcp add B01-Superwork --url http:\/\/127\.0\.0\.1:9664\/api\/mcp/u);
     assert.match(onboarding, /codex mcp list/u);
     assert.match(readFileSync(path.join(projectRoot, ".SuperworkIgnore"), "utf8"), /^README\.md$/mu);
   },
@@ -119,6 +119,23 @@ superworkTest(
 
     const router = readFileSync(path.join(skillRoot, "superwork-flow-router/SKILL.md"), "utf8");
     const implementation = readFileSync(path.join(skillRoot, "superwork-flow-implementation/SKILL.md"), "utf8");
+    const sourceChange = readFileSync(path.join(skillRoot, "superwork-action-source-change/SKILL.md"), "utf8");
+    const debug = readFileSync(path.join(skillRoot, "superwork-action-debug/SKILL.md"), "utf8");
+    const prototype = readFileSync(path.join(skillRoot, "superwork-action-feature-prototype/SKILL.md"), "utf8");
+    const performance = readFileSync(path.join(skillRoot, "superwork-flow-performance/SKILL.md"), "utf8");
+    for (const entry of [router, implementation, performance, prototype]) assert.match(entry, /superwork-action-debug/u);
+    assert.match(implementation, /reconstruct the complete requested outcome/u);
+    assert.match(implementation, /Separate \*\*delivery order\*\* from \*\*final scope\*\*/u);
+    assert.match(implementation, /Do not silently omit or downgrade a requirement/u);
+    assert.match(sourceChange, /“Smallest coherent change” limits the diff/u);
+    assert.match(sourceChange, /Record deferred requirements, their reason, dependencies/u);
+    assert.match(sourceChange, /avoid speculative abstractions and future-proofing/u);
+    assert.match(debug, /Accept the user's report as evidence/u);
+    assert.match(debug, /Do not ask the user to prove the bug, require an exact replay/u);
+    assert.match(debug, /superwork-action-feature-prototype/u);
+    assert.match(debug, /real project inputs and interfaces/u);
+    assert.match(debug, /verify the normal user entry point/u);
+    assert.match(prototype, /Exact reproduction is optional/u);
     const testEvidence = readFileSync(path.join(skillRoot, "superwork-action-test-evidence/SKILL.md"), "utf8");
     const context = readFileSync(path.join(skillRoot, "superwork-action-project-context/SKILL.md"), "utf8");
     const bootstrap = readFileSync(path.join(skillRoot, "superwork-action-project-document-bootstrap/SKILL.md"), "utf8");
@@ -127,9 +144,9 @@ superworkTest(
     assert.match(router, /superwork-action-project-context/u);
     assert.match(router, /Project workflow descriptions/u);
     assert.match(router, /proactively create or complete the affected source-grounded descriptions/u);
-    assert.match(context, /inspect its `workflows` collection/u);
+    for (const skill of [router, context]) assert.match(skill, /workflowIndex.*workflowIds/u);
     assert.match(bootstrap, /Do not leave the initialized workflow collection empty/u);
-    assert.match(documentPatch, /no separate `update_workflow` tool/u);
+    assert.match(documentPatch, /upsert_workflow/u);
     assert.match(refresh, /A change only to `\.Superwork` project data does not require restarting the server or reloading Skills/u);
     assert.match(refresh, /Reconnect the MCP in the target Agent host/u);
     assert.match(refresh, /Start a new Agent session/u);
@@ -137,10 +154,10 @@ superworkTest(
     const refreshGuide = projectDocument.workflows.find(item => item.id === "refresh-mcp-and-skills");
     assert.ok(refreshGuide, "the project workflow list describes MCP and Skill refresh");
     assert.match(refreshGuide.descriptionMarkdown, /新 Agent 会话/u);
-    for (const tool of ["read_task_context", "read_document_relations", "query_decision_sources", "read_project_task"]) assert.ok(context.includes(tool));
+    for (const tool of ["query_tasks", "read_document_relations", "query_decision_sources", "read_roadmap"]) assert.ok(context.includes(tool));
     assert.match(context, /stale tests/u);
     assert.match(router, /ask which task/u);
-    assert.match(router, /With a known task ID, start with `read_task_context`/u);
+    assert.match(router, /With a known task ID, start with `query_tasks` and `taskId`/u);
     assert.match(router, /Read-only requests need no Plan task/u);
     assert.match(router, /Before changing project code, confirm a current Plan task attached to a milestone/u);
     assert.match(router, /Documentation-only changes, including project records, can be made directly/u);
@@ -155,7 +172,7 @@ superworkTest(
 );
 
 superworkTest(
-  { testId: "test-project-document-graph-alignment", targetIds: ["019-superwork", "project-data-runtime-services", "frontend-backend-http-api", "superwork-mcp-api", "project-explorer-component-api", "test-window-component", "project-validation-test-runs", "test-report-ingress", "github-history-access", "optional-embedding-http-api"], requiresReview: false, expectedOutput: "项目图中每个 Interface 的定义 Domain、Domain 文档及调用 Domain 均真实对应；反向源码调用、HTTP 路由、外部提供方方向与持久化配置也都有契约记录。" },
+  { testId: "test-project-document-graph-alignment", targetIds: ["B01-Superwork", "project-data-runtime-services", "frontend-backend-http-api", "superwork-mcp-api", "project-explorer-component-api", "test-window-component", "project-validation-test-runs", "test-report-ingress", "github-history-access", "optional-embedding-http-api"], requiresReview: false, expectedOutput: "项目图中每个 Interface 的定义 Domain、Domain 文档及调用 Domain 均真实对应；反向源码调用、HTTP 路由、外部提供方方向与持久化配置也都有契约记录。" },
   import.meta.url,
   "Project graph binds every Interface to its defining Domain document and real callers",
   async () => {
@@ -220,28 +237,15 @@ superworkTest(
       assert.ok(documentWorkbenchSource.includes(operation), `WorkspaceLayout source no longer calls ${operation}`);
     }
 
-    const httpOperations = operationNames("project-data", "frontend-backend-http-api");
-    const httpContract = domain("project-data").interfaces.find(item => item.id === "frontend-backend-http-api");
-    const routeContracts = [
-      ["projects/route.ts", "/api/projects", ["GET"]],
-      ["project/route.ts", "/api/project", ["GET"]],
-      ["project/source/route.ts", "/api/project/source", ["GET"]],
-      ["project/events/route.ts", "/api/project/events", ["GET"]],
-      ["project/document-comparison/route.ts", "/api/project/document-comparison", ["GET"]],
-      ["roadmap/route.ts", "/api/roadmap", ["GET"]],
-      ["test-runs/route.ts", "/api/test-runs", ["GET", "POST"]],
-      ["test-runs/current/route.ts", "/api/test-runs/current", ["GET"]],
-      ["test-runs/[runId]/route.ts", "/api/test-runs/{runId}", ["GET"]],
-    ];
-    for (const [relativePath, routePath, methods] of routeContracts) {
-      const source = readFileSync(path.join(projectRoot, "Backend/src/http/routes", relativePath), "utf8");
-      for (const method of methods) {
-        assert.match(source, new RegExp(`export\\s+async\\s+function\\s+${method}\\b`, "u"), `${routePath} implements ${method}`);
-        assert.ok(httpOperations.has(`${method} ${routePath}`)
-          || httpContract.operations.some(operation => operation.input.startsWith(`${method} ${routePath}`)),
-        `Backend ${method} ${routePath} has a documented HTTP operation`);
-      }
+    const queryOperations = operationNames("project-data", "frontend-backend-http-api");
+    for (const operation of ["listProjects", "readWorkspace", "readSource", "watchProjectEvents", "readRoadmap", "readLaunchVersionOptions", "readTestRuns", "readCurrentTestStatus", "readTestRun", "readDocumentComparison", "readLayoutCache", "receiveTestRunReport"]) {
+      assert.ok(queryOperations.has(operation), `oRPC/MCP Interface is missing operation ${operation}`);
     }
+    const orpcRouterSource = readFileSync(path.join(projectRoot, "Backend/src/orpcRouter.ts"), "utf8");
+    for (const procedure of ["projects:", "project:", "events:", "testRuns:", "roadmap:"]) assert.ok(orpcRouterSource.includes(procedure), `Backend oRPC router is missing ${procedure}`);
+    const backendServerSource = readFileSync(path.join(projectRoot, "Backend/src/server.ts"), "utf8");
+    assert.match(backendServerSource, /new RPCHandler\(router\)/u, "Backend mounts the oRPC router");
+    assert.doesNotMatch(backendServerSource, /"\/api\/(?:projects|project|roadmap|test-runs)(?:\/|"|\?)/u, "query data is not exposed through legacy REST routes");
 
     const projectData = domain("project-data");
     const embeddingCache = projectData.data.find(item => item.id === "project-search-embedding-cache");
@@ -266,7 +270,7 @@ superworkTest(
       const operations = new Set((binding.operations ?? []).map(operation => operation.name));
       for (const operation of expectedOperations) assert.ok(operations.has(operation), `${interfaceId} documents ${operation}`);
     }
-    const exposedMap = await readProjectMap("019-superwork", { includeGraph: true });
+    const exposedMap = await readProjectMap("B01-Superwork", { includeGraph: true });
     const exposedBindings = new Map(exposedMap.graph.externalEnvironments.flatMap(environment => environment.interfaces.map(item => [item.id, { ...item, providerExternalEnvironmentId: environment.id }])));
     for (const [interfaceId, providerId] of externalContracts) {
       assert.equal(exposedBindings.get(interfaceId)?.providerExternalEnvironmentId, providerId, `read_project_map exposes external provider ${providerId}`);
@@ -301,7 +305,7 @@ superworkTest(
 );
 
 superworkTest(
-  { testId: "test-project-root-and-source-layout", targetIds: ["019-superwork"], requiresReview: false, expectedOutput: "登记源码均位于各自 Environment 下 src/<Domain>/；Domain 文件夹直接位于 src 下。" },
+  { testId: "test-project-root-and-source-layout", targetIds: ["B01-Superwork"], requiresReview: false, expectedOutput: "登记源码均位于各自 Environment 下 src/<Domain>/；Domain 文件夹直接位于 src 下。" },
   import.meta.url,
   "Project source inventory follows Environment/src/Domain layout",
   async () => {
@@ -315,7 +319,7 @@ superworkTest(
 );;
 
 superworkTest(
-  { testId: "test-project-index-alignment", targetIds: ["019-superwork"], requiresReview: false, expectedOutput: "Project、Environment、Domain 与 Interface ID 唯一，且所有父级引用可解析。" },
+  { testId: "test-project-index-alignment", targetIds: ["B01-Superwork"], requiresReview: false, expectedOutput: "Project、Environment、Domain 与 Interface ID 唯一，且所有父级引用可解析。" },
   import.meta.url,
   "Project index resolves every Environment Domain and Interface",
   () => {

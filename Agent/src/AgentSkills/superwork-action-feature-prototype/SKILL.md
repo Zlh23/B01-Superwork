@@ -1,11 +1,11 @@
 ---
 name: superwork-action-feature-prototype
-description: Defines and runs a small independent experiment for a Feature when a difficult capability needs a direct feasibility check or fault reproduction.
+description: Defines and runs a small independent experiment for a Feature when a difficult capability needs a direct feasibility check or a correctness check for a complex fault.
 ---
 
 # Feature Prototype
 
-Use a prototype only when a Feature needs a direct low-level feasibility check or a repeatable reproduction of a difficult fault. A prototype is optional and stays independent from the production application and formal test results.
+Use a prototype for low-level feasibility or to test the correct behavior of a difficult mechanism under controlled conditions. For reported faults, follow `superwork-action-debug`. Exact reproduction is optional. The registered experiment runs independently and contributes formal evidence for the mechanism. Verify the integrated application separately.
 
 ## Record and location
 

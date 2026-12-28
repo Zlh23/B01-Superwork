@@ -37,6 +37,28 @@ test("MCP reads stay scoped and ID roadmap edits are atomic", async () => {
     assert.equal("graph" in map, false);
     assert.ok(map.environments.every(environment => environment.domains.every(domain => Array.isArray(domain.features))));
 
+    const project = { projectKey: "fixture", target: { kind: "project", id: "project" } };
+    const directory = (await payload("read_entity", project)).entity;
+    assert.ok(directory.workflowIndex.length > 1);
+    assert.equal(directory.workflows, undefined);
+    const [guide] = directory.workflowIndex;
+    assert.deepEqual(Object.keys(guide).sort(), ["id", "title"]);
+    const selected = (await payload("read_entity", { ...project, workflowIds: [guide.id, "absent-guide"] })).entity;
+    assert.deepEqual(selected.missingWorkflowIds, ["absent-guide"]);
+    assert.equal(selected.workflows.length, 1);
+    assert.ok(selected.workflows[0].descriptionMarkdown);
+    const full = (await payload("read_entity", { ...project, includeFull: true })).entity;
+    assert.ok(full.projectGraph);
+    await payload("apply_project_patch", { projectKey: "fixture", changes: [
+      { op: "upsert_workflow", workflow: { ...selected.workflows[0], title: "Changed" } },
+    ] });
+    const updated = (await payload("read_entity", { ...project, includeFull: true })).entity;
+    assert.equal(updated.workflows[0].title, "Changed");
+    assert.deepEqual(updated.workflows.slice(1), full.workflows.slice(1));
+    const page = await payload("query_tasks", { projectKey: "fixture", limit: 1 });
+    assert.equal(page.nextOffset, 1);
+    assert.equal(page.tasks[0].details, undefined);
+    assert.deepEqual((await payload("query_tasks", { projectKey: "fixture", milestoneId: "missing" })).tasks, []);
     const roadmapDocument = JSON.parse(await readFile(path.join(fixture, ".Superwork/roadmap.json"), "utf8"));
     const task = roadmapDocument.launchPlans.current.tasks[0];
     assert.ok(tools.has("complete_project_task"), "task completion test gate is registered");
@@ -48,7 +70,7 @@ test("MCP reads stay scoped and ID roadmap edits are atomic", async () => {
     const noScope = await tools.get("complete_project_task")({ projectKey: "fixture", taskId: task.id });
     assert.equal(noScope.isError, true);
     assert.match(noScope.content[0].text, /没有登记测试范围/u);
-    assert.equal((await roadmap.readProjectTask("fixture", task.id)).task.status, "planned");
+    assert.equal((await payload("query_tasks", { projectKey: "fixture", taskId: task.id })).task.status, "planned");
     task.testTargets = registeredTargets;
     task.status = "planned";
     await writeFile(path.join(fixture, ".Superwork/roadmap.json"), `${JSON.stringify(roadmapDocument, null, 2)}\n`);
@@ -57,7 +79,7 @@ test("MCP reads stay scoped and ID roadmap edits are atomic", async () => {
         scope: { kind: "task", id: task.id }, runId: `blocked-${state}`, state, complete: true,
         summary: { total: 1, passed: 0, failed: state === "failed" ? 1 : 0, review: state === "review" ? 1 : 0, untested: state === "untested" ? 1 : 0 },
       }));
-      assert.equal((await roadmap.readProjectTask("fixture", task.id)).task.status, "planned");
+      assert.equal((await payload("query_tasks", { projectKey: "fixture", taskId: task.id })).task.status, "planned");
     }
     const passedRunId = "passed-task-run";
     const completion = await roadmapMcp.completeTaskWithTestReport("fixture", task.id, {
@@ -65,7 +87,7 @@ test("MCP reads stay scoped and ID roadmap edits are atomic", async () => {
       summary: { total: 1, passed: 1, failed: 0, review: 0, untested: 0 },
     });
     assert.equal(completion.status, "completed");
-    assert.equal((await roadmap.readProjectTask("fixture", task.id)).task.status, "completed");
+    assert.equal((await payload("query_tasks", { projectKey: "fixture", taskId: task.id })).task.status, "completed");
     await assert.rejects(roadmapMcp.completeTaskWithTestReport("fixture", task.id, {
       scope: { kind: "task", id: task.id }, runId: "duplicate", state: "passed", complete: true,
       summary: { total: 1, passed: 1, failed: 0, review: 0, untested: 0 },
@@ -74,9 +96,9 @@ test("MCP reads stay scoped and ID roadmap edits are atomic", async () => {
     await writeFile(path.join(fixture, ".Superwork/roadmap.json"), `${JSON.stringify(roadmapDocument, null, 2)}\n`);
     task.acceptanceEvidence = Array.from({ length: 500 }, (_, index) => `${index}: ${"historical evidence ".repeat(80)}`);
     await writeFile(path.join(fixture, ".Superwork/roadmap.json"), `${JSON.stringify(roadmapDocument, null, 2)}\n`);
-    const compactTask = await payload("read_project_task", { projectKey: "fixture", taskId: task.id });
+    const compactTask = await payload("query_tasks", { projectKey: "fixture", taskId: task.id });
     assert.equal("acceptanceEvidence" in compactTask.task, false);
-    const fullTask = await payload("read_project_task", { projectKey: "fixture", taskId: task.id, evidence: "full" });
+    const fullTask = await payload("query_tasks", { projectKey: "fixture", taskId: task.id, include: ["evidence"], evidenceOffset: 3, evidenceLimit: 100 });
     assert.ok(Buffer.byteLength(JSON.stringify(compactTask)) * 100 < Buffer.byteLength(JSON.stringify(fullTask)));
 
     const testEntry = JSON.parse(await readFile(path.join(fixture, ".Superwork/test.json"), "utf8")).testCatalog.features[0];
@@ -86,28 +108,38 @@ test("MCP reads stay scoped and ID roadmap edits are atomic", async () => {
     assert.equal(singleTest.entity.id, testEntry.id);
     assert.equal(Array.isArray(singleTest.entity.targets), true);
 
-    const compactContext = await payload("read_task_context", { projectKey: "fixture", taskId: task.id });
+    const compactContext = await payload("query_tasks", { projectKey: "fixture", taskId: task.id });
     assert.equal(compactContext.evidenceCount, 500);
     for (const key of ["documents", "historicalEvidence", "selectedTests", "currentTests"]) assert.equal(key in compactContext, false);
-    const found = await payload("find_project_work", { projectKey: "fixture", query: task.title });
+    const found = await payload("query_tasks", { projectKey: "fixture", query: task.title });
     assert.equal(found.tasks.find(item => item.id === task.id)?.milestones[0].id, task.milestoneIds[0]);
-    const context = await payload("read_task_context", { projectKey: "fixture", taskId: task.id, include: ["documents", "tests", "evidence"] });
+    const searchPage = await payload("query_tasks", { projectKey: "fixture", query: "MCP", limit: 1 });
+    assert.equal(searchPage.nextOffset, 1);
+    const second = await payload("query_tasks", { projectKey: "fixture", query: "MCP", limit: 1, offset: 1 });
+    assert.notEqual(second.tasks[0]?.id, searchPage.tasks[0]?.id);
+    const emptySearch = await payload("query_tasks", { projectKey: "fixture", query: "zzzzxmissingwordzzzzx" });
+    assert.deepEqual(emptySearch.tasks, []);
+    assert.equal(emptySearch.nextOffset, null);
+    assert.deepEqual(emptySearch.milestones, []);
+    const context = await payload("query_tasks", { projectKey: "fixture", taskId: task.id, include: ["documents", "tests", "evidence"] });
     assert.equal(context.historicalEvidence.total, 500);
     assert.equal(context.historicalEvidence.items.length, 3);
-    assert.ok(context.historicalEvidence.items.every(item => item.truncated));
+    assert.equal(context.historicalEvidence.nextOffset, 3);
+    assert.equal(context.historicalEvidence.items[0], task.acceptanceEvidence.at(-1));
+    assert.equal(fullTask.historicalEvidence.items[0], task.acceptanceEvidence.at(-4));
     assert.deepEqual(context.task.acceptanceCriteria, task.acceptanceCriteria);
     assert.equal(context.documents.length, task.relatedDocuments.length);
     assert.equal(context.milestones[0].id, task.milestoneIds[0]);
     assert.equal(context.currentTests.targets.length, task.testTargets.length);
-    assert.ok((await tools.get("read_task_context")({ projectKey: "fixture", taskId: "does-not-exist" })).isError);
+    assert.ok((await tools.get("query_tasks")({ projectKey: "fixture", taskId: "does-not-exist" })).isError);
     const relations = await payload("read_document_relations", { projectKey: "fixture", depth: 1,
       target: { kind: "interface", domainId: "project-data", id: "superwork-mcp-api" } });
-    assert.ok(relations.edges.some(e => e.from === "external:external-agent" && e.to === "domain:project-data"));
+    assert.ok(relations.edges.some(e => e.from === "domain:agent-skills" && e.to === "domain:project-data"));
     assert.ok(relations.edges.every(e => e.interfaceId === "superwork-mcp-api"));
 
     const original = structuredClone(task);
     const writePlan = () => writeFile(path.join(fixture, ".Superwork/roadmap.json"), JSON.stringify(roadmapDocument));
-    const readContext = () => payload("read_task_context", { projectKey: "fixture", taskId: task.id, include: ["documents", "tests"] });
+    const readContext = () => payload("query_tasks", { projectKey: "fixture", taskId: task.id, include: ["documents", "tests"] });
     task.relatedDocuments = [];
     task.testTargets = [];
     await writePlan();
@@ -126,12 +158,49 @@ test("MCP reads stay scoped and ID roadmap edits are atomic", async () => {
       { op: "set_task_status", taskId: task.id, status: changedStatus },
     ]);
     assert.equal(receipt.changed[1].status, changedStatus);
-    assert.equal((await roadmap.readProjectTask("fixture", task.id)).task.status, changedStatus);
+    assert.equal((await payload("query_tasks", { projectKey: "fixture", taskId: task.id })).task.status, changedStatus);
 
     const beforeRejectedChange = await readFile(path.join(fixture, ".Superwork/roadmap.json"), "utf8");
     const referencedMilestoneId = task.milestoneIds[0];
     await assert.rejects(roadmap.applyProjectRoadmapPatch("fixture", [{ op: "remove_milestone", milestoneId: referencedMilestoneId }]));
     assert.equal(await readFile(path.join(fixture, ".Superwork/roadmap.json"), "utf8"), beforeRejectedChange);
+
+    const invalidLegacy = JSON.parse(beforeRejectedChange);
+    invalidLegacy.roadmap.milestones[0].status = "in_progress";
+    const invalidLegacyText = `${JSON.stringify(invalidLegacy, null, 2)}\n`;
+    await writeFile(path.join(fixture, ".Superwork/roadmap.json"), invalidLegacyText);
+    const invalidReplacement = structuredClone(invalidLegacy);
+    invalidReplacement.roadmap.milestones[0].status = "invalid";
+    const rejectedReplacement = await tools.get("update_roadmap")({
+      projectKey: "fixture",
+      changes: [{ op: "repair_document", document: invalidReplacement }],
+    });
+    assert.equal(rejectedReplacement.isError, true);
+    assert.match(rejectedReplacement.content[0].text, /Roadmap JSON 格式无效/u);
+    assert.equal(await readFile(path.join(fixture, ".Superwork/roadmap.json"), "utf8"), invalidLegacyText);
+
+    const unsafeCompletion = structuredClone(invalidLegacy);
+    unsafeCompletion.roadmap.milestones[0].status = "current";
+    unsafeCompletion.launchPlans.current.tasks.find(item => item.id === task.id).status = "completed";
+    const rejectedCompletion = await tools.get("update_roadmap")({
+      projectKey: "fixture",
+      changes: [{ op: "repair_document", document: unsafeCompletion }],
+    });
+    assert.equal(rejectedCompletion.isError, true);
+    assert.match(rejectedCompletion.content[0].text, /complete_project_task/u);
+    assert.equal(await readFile(path.join(fixture, ".Superwork/roadmap.json"), "utf8"), invalidLegacyText);
+
+    const repaired = structuredClone(invalidLegacy);
+    repaired.roadmap.milestones[0].status = "current";
+    const repairedReceipt = await tools.get("update_roadmap")({
+      projectKey: "fixture",
+      changes: [{ op: "repair_document", document: repaired }],
+    });
+    assert.equal(repairedReceipt.isError, false, JSON.stringify(repairedReceipt));
+    const repairedPlan = await roadmap.readProjectRoadmap("fixture", { includeFull: true });
+    assert.equal(repairedPlan.document.roadmap.milestones[0].status, "current");
+    assert.deepEqual(repairedPlan.document.launchPlans.current.tasks.find(item => item.id === task.id).acceptanceEvidence,
+      repaired.launchPlans.current.tasks.find(item => item.id === task.id).acceptanceEvidence);
   } finally {
     await rm(root, { recursive: true, force: true });
   }

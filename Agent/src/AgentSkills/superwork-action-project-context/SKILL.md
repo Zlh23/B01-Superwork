@@ -3,28 +3,20 @@ name: superwork-action-project-context
 description: Collects the current Superwork project, Plan, documents, source locations, Git state, and existing test status before a project action. Use at the start of project implementation, review, UI, performance, or release work.
 ---
 
-# Project Context Action
+# Project context
 
-## Inputs
+Reuse current records. Resolve an unknown projectKey via `list_projects`. Check the Project `workflowIndex` with `read_entity`, supplying known `workflowIds` in that call. Expand only relevant guides. Check missingWorkflowIds before adding guides. includeFull excludes workflowIds. Proactively repair missing, incomplete or stale primary flows via `superwork-action-document-patch`. Without records use repository context, initializing only when requested.
 
-The user request, repository path, and requested scope.
+## Select the smallest relevant read
 
-## Procedure
+- `query_tasks` accepts one selector. taskId reads details directly, query finds candidates, milestoneId filters the list. Omit all to list tasks. Only taskId accepts include (documents, tests, evidence). For older evidence include evidence and use evidenceOffset/evidenceLimit, newest first.
+- Use `read_roadmap` for plan questions or unresolved milestone choice. milestoneId and includeFull are exclusive. A missing task may be published. `read_versions` lists releases, refresh applies to this list only. Choose tag for an unpaged snapshot, currentTag for its predecessor or beforeTag for older releases. Follow nextOffset with offset and limit on paged results.
+- Use `read_entity` for original documents, `search_project` for discovery and `read_project_map` for structure or diagnostics. Check workspace source for implementation claims.
+- Trace providers and callers with `read_document_relations` (target, optional depth). Feature ownership does not prove a call. Verify actual usage even when a link is absent.
+- For rationale, page through `query_decision_sources` by query. Check original tasks, sections or local Tags at recorded commits. Cite workspace/version, ID and a short passage. Distinguish proposals, decisions and current rules. Report gaps and search scope. Completion alone proves neither adoption nor reasons.
 
-1. Use the known project key or resolve it with `list_projects` if needed. Start with `read_task_context` for a known task ID, `find_project_work` for a work request described by topic, and `read_entity` for a known document ID. Use `search_project` for general document searches.
-2. Read the Project entity and inspect its `workflows` collection as part of project context. If a guide is missing, empty, incomplete for a primary flow, or outdated for a behavior/Skill change, proactively complete it through `superwork-action-document-patch` using source evidence; do not wait for a separate request. Preserve unaffected guides and do not invent unsupported flows. Read the Roadmap when finding or registering work or when the request asks about the plan. Read the project map and diagnostics for structure or relationship questions that need them. Follow source references when the answer depends on implementation.
-3. Before changing the project, inspect the relevant worktree changes and the applicable project rules. Read test status or run history when the request or acceptance criteria depend on it. Read the branch and Tag history when investigating Git, comparing versions, or preparing delivery.
-4. For a repository without Superwork records, use available repository context. Use the document bootstrap action when the user asks to initialize those records.
+## Resume
 
-## Resume a task without chat history
+Before editing inspect project rules and worktree changes. Check branch and Tags for Git, comparison or delivery. Match criteria to evidence scope and current source revision. Check current tests and history as needed. A completed task with stale tests remains completed but needs fresh verification. No test target gives no automated conclusion. Distinguish verified, unverified and unperformed work. Continue from the first unmet criterion within authorization. Clarify unresolved ambiguity. No handoff required.
 
-1. For a description, use `find_project_work` to see the relevant tasks and their milestone status in one call. Open the selected task with `read_task_context`. Read the full Roadmap only if the candidate list leaves a relevant ambiguity. A missing ID may belong to a published version.
-2. Use the task's goal, acceptance criteria, and reference IDs. Ask `read_task_context` for `include: ["documents", "tests", "evidence"]` with only the sections needed. Use `read_entity` for a single full document and `read_project_task` to page older evidence.
-3. Match each criterion to recorded evidence and its scope. Compare historical results with current test state and source revision. A completed task with stale tests remains recorded as completed, with current verification outstanding. Separate verified outcomes, unverified claims and work that was never performed. No test target means no automated conclusion.
-4. Use `read_document_relations` for registered callers and providers. A Feature's owner provides context only. Check the actual caller before attributing a call to the Feature. No recorded edge does not establish absence of impact.
-5. For design questions, use `query_decision_sources` after candidate discovery. Read source fields and follow pagination. Check the original task, section or local Tag at its recorded commit. Separate proposals, past decisions and current agreements. Cite version or workspace, record ID and a short original passage for each claim. If only the outcome is recorded, explicitly state that the reasoning or alternatives were not recorded. Report missing history and search scope. Never infer adoption from task status alone.
-6. Identify the next authorized action from the first unmet criterion or verification gap. Refer to `superwork-flow-router` for the workflow. If identity or intent remains ambiguous, ask a focused question. No separate handoff artifact is needed.
-
-## Output
-
-Return the records and evidence needed for the request, with any gaps that materially affect the result.
+For example, find candidates with `query_tasks({"projectKey":"B01-Superwork","query":"MCP"})` or inspect a known task with `query_tasks({"projectKey":"B01-Superwork","taskId":"orpc-mcp-migration","include":["tests"]})`.

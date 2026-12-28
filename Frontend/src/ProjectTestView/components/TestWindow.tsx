@@ -1,16 +1,17 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
-import { WorkspaceSplit, WorkspaceSplitProvider, type SplitDefinition } from "../../shared/workspaceSplit";
+import { WorkspaceLayoutProvider, WorkspaceLayoutTree, type WorkspaceSplitDefinition } from "@a03/workspace-ui";
 import type { ProjectGraphExternalEnvironment, SuperworkDomain, SuperworkEnvironment } from "../../../../Backend/src/ProjectData/localWorkspaceContract";
 import type { CurrentTestStatus, ReportScope, TestCaseResult, TestRunReport, TestRunScope, TestRunSummary } from "../../../../Backend/src/ProjectValidation/testRunContract";
 import { buildTestTree, testCaseState, testStatusCounts, testTreeNodeCounts, type TestTreeNode } from "../testPresentation";
 import styles from "./TestWindow.module.css";
+import { orpc } from "../../orpc/client";
 
 type PersistedTestLayout = { splits: Record<string, number[]> };
 const TEST_LAYOUT_KEY = "superwork:test-window-layout:v1";
 const EMPTY_TEST_CASES: TestCaseResult[] = [];
-const TEST_COLUMNS: SplitDefinition = {
+const TEST_COLUMNS: WorkspaceSplitDefinition = {
   id: "test-window-columns",
   axis: "horizontal",
   sizes: [0.18, 0.4, 0.42],
@@ -77,14 +78,10 @@ export function TestWindow(props: TestWindowProps) {
   const windowRef = useRef<HTMLElement>(null);
   const refresh = useCallback(async () => {
     try {
-      const [response, statusResponse] = await Promise.all([
-        fetch(`/api/test-runs?projectKey=${encodeURIComponent(projectKey)}&limit=50`, { cache: "no-store" }),
-        fetch(`/api/test-runs/current?projectKey=${encodeURIComponent(projectKey)}`, { cache: "no-store" }),
+      const [result, status] = await Promise.all([
+        orpc.testRuns.list({ projectKey, limit: 50 }),
+        orpc.testRuns.current({ projectKey }),
       ]);
-      const result = await response.json() as { runs?: TestRunSummary[]; error?: string };
-      const status = await statusResponse.json() as CurrentTestStatus & { error?: string };
-      if (!response.ok) throw new Error(result.error || `HTTP ${response.status}`);
-      if (!statusResponse.ok) throw new Error(status.error || `HTTP ${statusResponse.status}`);
       setRuns(result.runs || []);
       setCurrentStatus(status);
       setError("");
@@ -112,9 +109,7 @@ export function TestWindow(props: TestWindowProps) {
       setDetailLoading(true);
       setDetailError("");
       try {
-        const response = await fetch(`/api/test-runs/${encodeURIComponent(activeRunId)}?projectKey=${encodeURIComponent(projectKey)}`, { cache: "no-store", signal: controller.signal });
-        const result = await response.json() as TestRunReport & { error?: string };
-        if (!response.ok) throw new Error(result.error || `HTTP ${response.status}`);
+        const result = await orpc.testRuns.read({ projectKey, runId: activeRunId }, { signal: controller.signal }) as TestRunReport;
         setActiveReport(result);
         setDetailError("");
         setDetailRetryAttempt(0);
@@ -235,9 +230,8 @@ export function TestWindow(props: TestWindowProps) {
           </div>
           {currentSelected && currentStatus ? <time>源码核对于 {formatTime(currentStatus.observedAt)}</time> : activeRun ? <time>{formatTime(activeRun.startedAt)}</time> : null}
         </section>
-        <WorkspaceSplitProvider definitions={TEST_COLUMNS} readPersistedLayout={readTestLayout} writePersistedLayout={writeTestLayout}>
-          <WorkspaceSplit id={TEST_COLUMNS.id} className={styles.content} style={{ "--domain-accent": "#8290a0" } as CSSProperties}>
-            <nav className={styles.runList} aria-label="运行">
+        <WorkspaceLayoutProvider definitions={TEST_COLUMNS} readPersistedLayout={readTestLayout} writePersistedLayout={writeTestLayout}>
+          <WorkspaceLayoutTree definition={TEST_COLUMNS} splitProps={{ [TEST_COLUMNS.id]: { className: styles.content, style: { "--domain-accent": "#8290a0" } as CSSProperties } }} renderRegion={region => region === "runs" ? <nav className={styles.runList} aria-label="运行">
               <header className={styles.panelHeader}><h3>运行</h3><span aria-live="polite">{loading ? "读取中…" : ""}</span></header>
               <button type="button" className={`${styles.runItem} ${currentSelected ? styles.runItemSelected : ""}`} onClick={() => { setCaseQuery(""); setSelectedRunId("current"); setSelectedTestId(""); }}>
                 <span className={styles.runItemTop}><StateBadge state={currentState} /><small>当前</small></span><span className={styles.runScope}>当前测试项</span><strong>{currentStatus?.summary.total ?? 0} 项</strong><time>{currentStatus ? formatTime(currentStatus.observedAt) : loading ? "读取中…" : "不可用"}</time>
@@ -247,8 +241,7 @@ export function TestWindow(props: TestWindowProps) {
                 <span className={styles.runItemTop}><StateBadge state={run.state} /><small>{shortSha(run.commit)}</small></span><span className={styles.runScope} title={scopeTitle(run.scope, targetLabels, projectName)}>{scopeTitle(run.scope, targetLabels, projectName)}</span><strong>{run.caseCount} 项</strong><time>{formatTime(run.startedAt)}</time>
               </button>)}
               {error && runs.length ? <p className={styles.inlineError}>{error} · 正在自动重试</p> : null}
-            </nav>
-            <section className={styles.caseList} aria-label="测试项">
+            </nav> : region === "cases" ? <section className={styles.caseList} aria-label="测试项">
               <header className={styles.panelHeader}><h3>测试项</h3><span>{filteredCases.length}{filteredCases.length !== targetCases.length ? ` / ${targetCases.length}` : ""}</span></header>
               <div className={styles.caseFilters}>
                 <input aria-label="搜索测试项" value={caseQuery} onChange={event => setCaseQuery(event.target.value)} placeholder="搜索" />
@@ -259,8 +252,7 @@ export function TestWindow(props: TestWindowProps) {
               {renderNode(testTree)}
               {(currentSelected ? Boolean(currentStatus) : Boolean(visibleReport)) && filteredCases.length === 0 ? <p className={styles.caseListEmpty}>{targetCases.length ? "无匹配项" : "无测试项"}</p> : null}
               {!currentSelected && !visibleReport && activeRun && detailLoading ? <p className={styles.caseListEmpty}>读取中…</p> : null}
-            </section>
-            <main className={styles.detail} aria-label="测试详情">
+            </section> : <main className={styles.detail} aria-label="测试详情">
               {activeCase ? <>
                 <header className={styles.detailHeader}><div><span className={styles.detailEyebrow}>{activeCase.file || "原生套件"} · {activeCase.testId}</span><h3>{activeCase.title}</h3></div><StateBadge state={testCaseState(activeCase)} freshness={activeCase.freshness} /></header>
                 <div className={styles.detailBody}>
@@ -272,9 +264,9 @@ export function TestWindow(props: TestWindowProps) {
                   <section className={styles.detailSection}><h4>诊断与输出</h4><div className={styles.rawEvents}>{activeCase.events.filter(event => event.type !== "test:result").length ? activeCase.events.filter(event => event.type !== "test:result").map((event, index) => <article key={`${event.type}-${index}`}><span>{event.type}</span>{event.message ? <pre>{event.message}</pre> : null}{event.error ? <pre>{JSON.stringify(event.error, null, 2)}</pre> : null}</article>) : <article><span>运行证据</span><pre>{activeCase.actualOutput}</pre></article>}</div></section>
                 </div>
               </> : <div className={styles.detailEmpty}><strong>{currentSelected ? currentStatus ? targetCases.length ? "无匹配项" : "当前没有测试结果" : "读取中…" : activeRun && detailLoading ? "读取中…" : activeRun ? detailError || (visibleReport && targetCases.length ? "无匹配项" : "无测试项") : "选择当前状态或历史运行"}</strong>{activeRun && detailError ? <small>正在自动重试</small> : null}</div>}
-            </main>
-          </WorkspaceSplit>
-        </WorkspaceSplitProvider>
+            </main>}
+          />
+        </WorkspaceLayoutProvider>
       <div className={styles.resizeHandle} aria-hidden="true" />
     </section>
   </div>;

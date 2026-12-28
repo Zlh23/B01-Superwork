@@ -5,7 +5,7 @@ import { mkdir, mkdtemp, readFile, readdir, rm, writeFile } from "node:fs/promis
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { selectTaskTests, resolveTestReview, ingestTestRun, listProjectTestRuns, readCurrentProjectTestStatus, readProjectTestRun, runProjectTests } from "../../../Backend/src/ProjectValidation/testRunService.ts";
+import { selectTaskTests, resolveTestReview, ingestTestRun, listProjectTestRuns, readCurrentProjectTestStatus, readProjectTestRun, runProjectTests, MAX_RUN_MS, MAX_ENTRY_MS } from "../../../Backend/src/ProjectValidation/testRunService.ts";
 import { captureTestSourceFingerprints } from "../../../Backend/src/ProjectValidation/testSourceState.ts";
 import { readProjectMap } from "../../../Backend/src/ProjectData/documentWriteService.ts";
 import { publishProjectRelease } from "../../../Backend/src/ProjectData/roadmapService.ts";
@@ -523,6 +523,8 @@ superworkTest(
     await rm(projectsRoot, { recursive: true, force: true });
   });
 
+  assert.equal(MAX_RUN_MS, 300_000);
+  assert.equal(MAX_ENTRY_MS, 75_000);
   const failed = await runProjectTests(fixtureIds[0], { kind: "project" }, { maxEntryMs: 2_000 });
   assert.equal(failed.state, "failed");
   assert.equal(failed.cases[0].state, "failed");

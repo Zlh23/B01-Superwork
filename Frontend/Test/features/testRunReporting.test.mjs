@@ -5,8 +5,62 @@ import os from "node:os";
 import path from "node:path";
 import { checkTestRunForTag } from "../../scripts/test-run-gate.mjs";
 import { isGeneratedTestFilePresent, previewTestOutput, readProjectTestRun, resolveCurrentTestCase, resolveTestScopeFiles, selectCurrentTestStatus, selectLatestGeneratedIdsByFile, selectProjectTestRunDetails, summarizeNonPassingTestCases } from "../../../Backend/src/ProjectValidation/testRunService.ts";
-import { POST as receiveTestRun } from "../../../Backend/src/http/routes/test-runs/route.ts";
+import { RPCHandler } from "../../../Backend/node_modules/@orpc/server/dist/adapters/fetch/index.js";
+import { router } from "../../../Backend/src/orpcRouter.ts";
+import { createReceiver } from "../../../Backend/node_modules/@a01/devconsole-node/index.js";
+import { createA01Listener } from "../../../Backend/src/ProjectValidation/devConsole.ts";
 import { superworkTest } from "../testKit.mjs";
+
+superworkTest(
+  { testId: "test-interface-test-report-ingress", targetIds: ["test-report-ingress"], requiresReview: false, expectedOutput: "A01 loopback 与 LAN listener 共用接收器；LAN 只允许带 token 的事件上报，本机查询可读回事件。" },
+  import.meta.url,
+  "A01 shares events across loopback and token-protected LAN listeners",
+  async () => {
+    const directory = await mkdtemp(path.join(os.tmpdir(), "superwork-a01-listeners-"));
+    const store = createReceiver({ path: path.join(directory, "events.sqlite") });
+    const token = "test-lan-token";
+    const local = createA01Listener(store, "loopback");
+    const lan = createA01Listener(store, "lan", token);
+    const listen = (server, host, port = 0) => new Promise((resolve, reject) => {
+      server.once("error", reject);
+      server.listen(port, host, () => {
+        server.off("error", reject);
+        resolve(server.address().port);
+      });
+    });
+    const close = (server) => new Promise((resolve) => {
+      server.closeAllConnections();
+      if (!server.listening) return resolve();
+      server.close(() => resolve());
+    });
+    try {
+      const localPort = await listen(local, "127.0.0.1");
+      const lanPort = await listen(lan, "127.0.0.2", localPort);
+      assert.equal(lanPort, localPort);
+      const lanBase = `http://127.0.0.2:${lanPort}`;
+      const event = {
+        v: 1, eventId: "shared-listener-event", projectId: "B01-Superwork",
+        environmentId: "test", sessionId: "listener-test", ts: Date.now(),
+        kind: "log", level: "warning", message: "LAN event", data: {},
+      };
+      const post = (base, url, body, authorization) => fetch(`${base}${url}`, {
+        method: "POST",
+        headers: { "content-type": "application/json", ...(authorization ? { authorization } : {}) },
+        body: JSON.stringify(body),
+      });
+      assert.equal((await post(lanBase, "/a01/events", event)).status, 401);
+      assert.equal((await post(lanBase, "/a01/query", { projectId: "B01-Superwork" }, `Bearer ${token}`)).status, 403);
+      assert.equal((await post(lanBase, "/a01/events", event, `Bearer ${token}`)).status, 200);
+      const query = await post(`http://127.0.0.1:${localPort}`, "/a01/query", { projectId: "B01-Superwork", detail: true });
+      assert.equal(query.status, 200);
+      assert.equal((await query.json()).events[0].eventId, "shared-listener-event");
+    } finally {
+      await Promise.all([close(local), close(lan)]);
+      store.close();
+      await rm(directory, { recursive: true, force: true });
+    }
+  },
+);
 
 superworkTest(
   { testId: "test-interface-project-validation-test-runs", targetIds: ["project-validation-test-runs"], requiresReview: false, expectedOutput: "superworkTest 校验并登记稳定测试 ID、目标和预期结果。" },
@@ -18,7 +72,7 @@ superworkTest(
 );
 
 superworkTest(
-  { testId: "test-interface-test-report-ingress", targetIds: ["test-report-ingress"], requiresReview: false, expectedOutput: "POST /api/test-runs 接收完整报告并持久化到报告所属项目；读取结果与提交的运行 ID、用例及源码指纹一致。" },
+  { testId: "test-interface-test-report-ingress", targetIds: ["test-report-ingress"], requiresReview: false, expectedOutput: "oRPC testRuns.ingest 接收完整报告并持久化到报告所属项目；读取结果与提交的运行 ID、用例及源码指纹一致。" },
   import.meta.url,
   "test report ingress accepts and stores a complete project report",
   async () => {
@@ -60,13 +114,11 @@ superworkTest(
     try {
       await mkdir(projectDirectory, { recursive: true });
       process.env.SUPERWORK_PROJECTS_ROOT = projectsRoot;
-      const response = await receiveTestRun(new Request("http://127.0.0.1/api/test-runs", {
-        method: "POST",
-        headers: { host: "127.0.0.1:9664", "content-type": "application/json" },
-        body: JSON.stringify(report),
-      }));
-      assert.equal(response.status, 201);
-      assert.deepEqual(await response.json(), { runId, stored: true });
+      const { response } = await new RPCHandler(router).handle(new Request("http://127.0.0.1/api/rpc/testRuns/ingest", {
+        method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ json: report }),
+      }), { prefix: "/api/rpc" });
+      assert.equal(response.status, 200);
+      assert.deepEqual((await response.json()).json, { runId, stored: true });
       const stored = await readProjectTestRun(projectKey, runId);
       assert.equal(stored.cases[0].testId, "ingress-contract-case");
       assert.equal(stored.sourceFingerprints[`project:${projectKey}`], fingerprint);
@@ -112,16 +164,16 @@ superworkTest(
   import.meta.url,
   "MCP test scopes resolve project-relative files across the registered hierarchy",
   async () => {
-    const interfaceFiles = await resolveTestScopeFiles("019-superwork", { kind: "interface", id: "superwork-mcp-api" });
+    const interfaceFiles = await resolveTestScopeFiles("B01-Superwork", { kind: "interface", id: "superwork-mcp-api" });
     assert.ok(interfaceFiles.includes("Frontend/Test/features/superworkMcp.test.mjs"));
     assert.ok(!interfaceFiles.includes("Frontend/Test/layout/workbench.test.mjs"));
-    const domainFiles = await resolveTestScopeFiles("019-superwork", { kind: "domain", id: "project-validation" });
+    const domainFiles = await resolveTestScopeFiles("B01-Superwork", { kind: "domain", id: "project-validation" });
     assert.ok(domainFiles.includes("Frontend/Test/features/testPresentation.test.mjs"));
-    const environmentFiles = await resolveTestScopeFiles("019-superwork", { kind: "environment", id: "frontend" });
+    const environmentFiles = await resolveTestScopeFiles("B01-Superwork", { kind: "environment", id: "frontend" });
     assert.ok(environmentFiles.includes("Frontend/Test/features/projectCoverage.test.mjs"));
-    const projectFiles = await resolveTestScopeFiles("019-superwork", { kind: "project" });
+    const projectFiles = await resolveTestScopeFiles("B01-Superwork", { kind: "project" });
     assert.ok(projectFiles.length > domainFiles.length);
-    await assert.rejects(resolveTestScopeFiles("019-superwork", { kind: "interface", id: "missing-interface" }), /找不到 Interface/u);
+    await assert.rejects(resolveTestScopeFiles("B01-Superwork", { kind: "interface", id: "missing-interface" }), /找不到 Interface/u);
   },
 );
 
@@ -176,7 +228,7 @@ superworkTest(
     const report = {
       schemaVersion: 5,
       runId: "12345678-1234-1234-1234-123456789012",
-      projectKey: "019-superwork",
+      projectKey: "B01-Superwork",
       scope: { kind: "project" },
       commit: "a".repeat(40),
       startedAt: "2026-10-31T00:00:00.000Z",
@@ -206,6 +258,9 @@ superworkTest(
     assert.equal(selected.totalCases, 1);
     assert.equal(selected.cases[0].actualOutput, longOutput);
     assert.equal(selected.cases[0].events[0].message, longOutput);
+    const logPage = selectProjectTestRunDetails({ ...report, cases: [{ ...report.cases[1], events: [...report.cases[1].events, { message: "second" }] }] }, { testId: "case-two", includeRaw: true, logOffset: 0, logLimit: 1 });
+    assert.equal(logPage.cases[0].eventCount, 2);
+    assert.equal(logPage.cases[0].nextLogOffset, 1);
     assert.equal(previewTestOutput(longOutput).truncated, true);
     const failures = summarizeNonPassingTestCases(Array.from({ length: 8 }, (_, index) => ({
       testId: `failed-${index}`, title: `Failed ${index}`, state: "failed", expectedOutput: longOutput, actualOutput: longOutput, targetIds: [], events: [], requiresReview: false, review: { state: "not-required" },

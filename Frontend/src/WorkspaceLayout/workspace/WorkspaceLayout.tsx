@@ -1,17 +1,16 @@
 "use client";
 
 import type { ReactNode } from "react";
-import { WorkspaceSplitProvider, type SplitDefinition } from "../../shared/workspaceSplit";
+import { WorkspaceLayoutProvider as SharedWorkspaceLayoutProvider, WorkspaceLayoutTree, type WorkspaceSplitDefinition } from "@a03/workspace-ui";
 import { readPersistedLayout, writePersistedLayout } from "../layoutSettings";
 import { WORKBENCH_LAYOUT_TREE } from "../../shared/workbenchLayoutTree";
 
-export { WorkspaceSplit } from "../../shared/workspaceSplit";
-export type { WorkspaceSplitProps } from "../../shared/workspaceSplit";
+export { WorkspaceLayoutTree };
 
 export function WorkspaceLayoutProvider({ children }: { children: ReactNode }) {
-  return <WorkspaceSplitProvider
-    definitions={WORKBENCH_LAYOUT_TREE as SplitDefinition}
+  return <SharedWorkspaceLayoutProvider
+    definitions={WORKBENCH_LAYOUT_TREE as WorkspaceSplitDefinition}
     readPersistedLayout={readPersistedLayout}
     writePersistedLayout={writePersistedLayout}
-  >{children}</WorkspaceSplitProvider>;
+  >{children}</SharedWorkspaceLayoutProvider>;
 }

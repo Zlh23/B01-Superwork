@@ -15,7 +15,7 @@ const ownedTests = ["feature", "interface"].map(kind => ({
 const cases = ownedTests.map(({id}) => ({
   testId: id, state: "review", actualOutput: "已捕获 " + id, latestRunId: "run-" + id, review: { state: "pending" },
 }));
-globalThis.fetch = async () => Response.json({ ownedTests, cases });
+globalThis.fetch = async () => Response.json({ json: { observedAt: new Date().toISOString(), ownedTests, cases } });
 const evidence = [];
 for (const {owner, title, id} of ownedTests) {
   await act(async () => root.render(React.createElement(OwnedTests, { projectKey: "demo", owner, revision: 1 })));

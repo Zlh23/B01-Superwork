@@ -355,7 +355,7 @@
           "name": "TestCatalogEntry",
           "type": "{id,title,owner,targets,verification,expectedOutput,command,workingDirectory,files,judge}",
           "required": true,
-          "description": "019 每项关联一个 Feature 或 Interface，使用稳定 ID 和可执行命令。"
+          "description": "B01 每项关联一个 Feature 或 Interface，使用稳定 ID 和可执行命令。"
         },
         {
           "name": "files",
@@ -402,7 +402,7 @@
         },
         {
           "title": "关系与契约规则",
-          "contentMarkdown": "跨 Domain 调用必须声明 Interface 并绑定实际调用 Domain。由本项目 Domain 提供的 Interface 放在提供方 Domain 中；由外部服务提供的 Interface 放在对应外部 Environment 的 interfaces 中，并列出本项目的调用方 Domain。外部 Environment 只能在其接口实际参与连接时保留。Environment 外部调用均须记录真实协议、调用方和可选性。只有同一 Domain 内部协作不单独建 Interface，归入对应 Feature。\\n\\n所有 Superwork 项目的 Interface 正式名称（title）最多六个计量字符：每个拉丁字母（A–Z，不区分大小写）计 0.5；汉字、数字、空格、标点及其他字符各计 1。名称必须简短且能辨认用途，详细契约保留在 subtitle、description 和 operations 中。此规则适用于所有 Superwork 项目，并覆盖内部 Domain Interface 与外部 Environment Interface；019 的项目读取校验器也会对所读取项目检查该规则。"
+          "contentMarkdown": "跨 Domain 调用必须声明 Interface 并绑定实际调用 Domain。由本项目 Domain 提供的 Interface 放在提供方 Domain 中；由外部服务提供的 Interface 放在对应外部 Environment 的 interfaces 中，并列出本项目的调用方 Domain。外部 Environment 只能在其接口实际参与连接时保留。Environment 外部调用均须记录真实协议、调用方和可选性。只有同一 Domain 内部协作不单独建 Interface，归入对应 Feature。\\n\\n所有 Superwork 项目的 Interface 正式名称（title）最多六个计量字符：每个拉丁字母（A–Z，不区分大小写）计 0.5；汉字、数字、空格、标点及其他字符各计 1。名称必须简短且能辨认用途，详细契约保留在 subtitle、description 和 operations 中。此规则适用于所有 Superwork 项目，并覆盖内部 Domain Interface 与外部 Environment Interface；B01 的项目读取校验器也会对所读取项目检查该规则。"
         },
         {
           "title": "测试与交付判定",
@@ -416,7 +416,7 @@
       "sections": [
         {
           "title": "运行与报告",
-          "contentMarkdown": "每项测试定义 command、workingDirectory、files 和 judge。Backend 在项目内按 argv 执行 command 并追加 files，不启用 shell。exit-code 由测试程序中的断言判定，退出码 0 通过。json 由同一程序在 stdout 最后一行输出 {state:\"passed\"|\"failed\"|\"review\",reason:string,evidence?:string}，reason 必填。启动错误、超时、非零退出、无效判定或 Node 报告零测试均失败。run_project_tests 的 testIds、selection、target 三选一。testIds 接受非空测试 ID 数组，未知 ID 整批拒绝。selection=all 运行全部，unfinished 执行未运行、已过期和失败项，当前待复核项返回原 runId，不重复运行。target 按项目、环境、域、接口、任务或里程碑选取。相同工作目录和完整参数仅执行一次。"
+          "contentMarkdown": "每项测试定义 command、workingDirectory、files 和 judge。Backend 在项目内按 argv 执行 command 并追加 files，不启用 shell。exit-code 由测试程序中的断言判定，退出码 0 通过。json 由同一程序在 stdout 最后一行输出 {state:\"passed\"|\"failed\"|\"review\",reason:string,evidence?:string}，reason 必填。启动错误、超时、非零退出、无效判定或 Node 报告零测试均失败。默认一次运行的全局时限是 300 秒，单条测试默认时限是 75 秒；全局时限到后尚未启动的条目记为未测。MCP `/api/mcp` 与 Backend HTTP 请求超时高于该全局时限，避免测试运行被路由提前截断。run_project_tests 的 testIds、selection、target 三选一。testIds 接受非空测试 ID 数组，未知 ID 整批拒绝。selection=all 运行全部，unfinished 执行未运行、已过期和失败项，当前待复核项返回原 runId，不重复运行。target 按项目、环境、域、接口、任务或里程碑选取。相同工作目录和完整参数仅执行一次。"
         },
         {
           "title": "报告接收与持久化",
@@ -434,7 +434,7 @@
       "sections": [
         {
           "title": "测试归属",
-          "contentMarkdown": "019 每条测试直接登记一个 Feature 或 Interface owner，包含 Domain ID 与实体 ID。项目沿用原生自动化命令，工作目录和显式测试文件限定在项目内。"
+          "contentMarkdown": "B01 每条测试直接登记一个 Feature 或 Interface owner，包含 Domain ID 与实体 ID。项目沿用原生自动化命令，工作目录和显式测试文件限定在项目内。"
         },
         {
           "title": "按任务复测",
@@ -483,56 +483,40 @@
     {
       "id": "project-validation-test-runs",
       "title": "测试查询",
-      "subtitle": "run_project_tests / read_current_project_test_status / list_project_test_runs / read_project_test_run / resolve_test_review",
-      "descriptionMarkdown": "## 描述\nrun_project_tests 的 testIds、selection、target 三选一。testIds 接受非空测试 ID 数组，未知 ID 整批拒绝。selection=all 运行全部，unfinished 执行未运行、已过期和失败项，当前待复核项返回原 runId，不重复运行。target 按项目、环境、域、接口、任务或里程碑选取。相同工作目录和完整参数仅执行一次。通过项自动归档。Agent 仅读取异常，失败项修复后按 ID 重跑。review 通过 resolve_test_review 提交 accepted 或 rejected、理由和证据，更新原报告及汇总为通过或失败。过期、被新运行替代及已处理的证据不可再裁决。\n\n## 输入\n{projectKey, testIds?:string[], selection?:\"all\"|\"unfinished\", target?:ReportScope}\n\n## 输出\n{runId,executed,state,summary,pendingReviews,exceptions?,nonPassingCases?,omittedNonPassingCases?,scope?,commit?,complete?}\n\n## 输入示例\n{projectKey:\"019-superwork\",selection:\"unfinished\"}\n\n## 输出示例\n{runId:null,executed:0,state:\"review\",summary:{total:26,passed:25,failed:0,review:1,untested:0},pendingReviews:[{testId:\"feature-acceptance-display\",runId:\"12345678-1234-1234-1234-123456789012\"}]}",
+      "subtitle": "run_project_tests / query_test_results / resolve_test_review / discover_test_suites",
+      "descriptionMarkdown": "## 描述\nrun_project_tests 的 testIds、selection、target 三选一。testIds 接受非空测试 ID 数组，未知 ID 整批拒绝。selection=all 运行全部，unfinished 执行未运行、已过期和失败项，当前待复核项返回原 runId，不重复运行。target 按项目、环境、域、接口、任务或里程碑选取。相同工作目录和完整参数仅执行一次。默认一次运行的全局时限是 300 秒，单条测试默认时限是 75 秒。通过项自动归档。Agent 仅读取异常，失败项修复后按 ID 重跑。review 通过 resolve_test_review 提交 accepted 或 rejected、理由和证据，更新原报告及汇总为通过或失败。过期、被新运行替代及已处理的证据不可再裁决。\n\n## 输入\n{projectKey, testIds?:string[], selection?:\"all\"|\"unfinished\", target?:ReportScope}\n\n## 输出\n{runId,executed,state,summary,pendingReviews,exceptions?,nonPassingCases?,omittedNonPassingCases?,scope?,commit?,complete?}\n\n## 输入示例\n{projectKey:\"B01-Superwork\",selection:\"unfinished\"}\n\n## 输出示例\n{runId:null,executed:0,state:\"review\",summary:{total:26,passed:25,failed:0,review:1,untested:0},pendingReviews:[{testId:\"feature-acceptance-display\",runId:\"12345678-1234-1234-1234-123456789012\"}]}",
       "operations": [
         {
           "name": "run_project_tests",
           "input": "{projectKey, testIds?:string[], selection?:\"all\"|\"unfinished\", target?:ReportScope}",
           "output": "{runId,executed,state,summary,pendingReviews,exceptions?,nonPassingCases?,omittedNonPassingCases?,scope?,commit?,complete?}",
           "description": "run_project_tests 的 testIds、selection、target 三选一。testIds 接受非空测试 ID 数组，未知 ID 整批拒绝。selection=all 运行全部，unfinished 执行未运行、已过期和失败项，当前待复核项返回原 runId，不重复运行。target 按项目、环境、域、接口、任务或里程碑选取。相同工作目录和完整参数仅执行一次。",
-          "inputExample": "{projectKey:\"019-superwork\",selection:\"unfinished\"}",
+          "inputExample": "{projectKey:\"B01-Superwork\",selection:\"unfinished\"}",
           "outputExample": "{runId:null,executed:0,state:\"review\",summary:{total:26,passed:25,failed:0,review:1,untested:0},pendingReviews:[{testId:\"feature-acceptance-display\",runId:\"12345678-1234-1234-1234-123456789012\"}]}"
-        },
-        {
-          "name": "list_project_test_runs",
-          "input": "{ projectKey, limit? }",
-          "output": "{ runs: TestRunSummary[] }",
-          "description": "按时间倒序读取保留窗口内的测试运行摘要；默认返回 10 项。窗口外报告及索引记录会在查询时清理。",
-          "inputExample": "{ projectKey: \"019-superwork\", limit: 5 }",
-          "outputExample": "{ runs: [{ runId: \"run-uuid\", scope: { kind: \"interface\", id: \"superwork-mcp-api\" }, commit: \"40 位 SHA\", state: \"failed\", complete: true, summary: { total: 6, passed: 5, failed: 1, review: 0, untested: 0 }, startedAt: \"…\" }] }"
-        },
-        {
-          "name": "read_project_test_run",
-          "input": "{ projectKey, runId, testId?, offset?, limit?, includeRaw? }",
-          "output": "{ run, totalCases, offset, nextOffset, cases }",
-          "description": "分页读取保留窗口内的指定报告。默认每页至多 5 个用例，限长输出并省略原始事件；可按 testId 读取单项。includeRaw=true 且指定 testId 时返回完整输入/输出与原始事件。超窗报告在读取前清理并返回找不到指定测试运行。",
-          "inputExample": "{ projectKey: \"019-superwork\", runId: \"run-uuid\", testId: \"test-project-quality-gates\" }",
-          "outputExample": "{ runId: \"run-uuid\", totalCases: 1, cases: [{ testId: \"test-project-quality-gates\", state: \"failed\", actualOutput: \"报告缺少必需项\", actualOutputTruncated: false }] }"
         },
         {
           "name": "resolve_test_review",
           "input": "{ projectKey, runId, testId, decision, rationale, evidence }",
           "output": "{ testCase: { testId, state, review } }",
           "description": "通过项自动归档。Agent 仅读取异常，失败项修复后按 ID 重跑。review 通过 resolve_test_review 提交 accepted 或 rejected、理由和证据，更新原报告及汇总为通过或失败。过期、被新运行替代及已处理的证据不可再裁决。",
-          "inputExample": "{ projectKey: \"019-superwork\", runId: \"run-uuid\", testId: \"review-contract-alignment\", decision: \"rejected\", rationale: \"实现缺少文档声明的错误响应\", evidence: \"Frontend/src/ProjectData/superworkMcp.ts\" }",
+          "inputExample": "{ projectKey: \"B01-Superwork\", runId: \"run-uuid\", testId: \"review-contract-alignment\", decision: \"rejected\", rationale: \"实现缺少文档声明的错误响应\", evidence: \"Frontend/src/ProjectData/superworkMcp.ts\" }",
           "outputExample": "{testCase:{testId:\"review-contract-alignment\",state:\"passed\",review:{state:\"accepted\",rationale:\"画面符合预期\",evidence:\"frame.png\",decidedAt:\"2026-12-20T00:00:00Z\"}}}"
-        },
-        {
-          "name": "read_current_project_test_status",
-          "input": "{ projectKey, target?, offset?, limit? }",
-          "output": "{ observedAt, sourceRevision, state, summary, totalCases, offset, nextOffset, cases }",
-          "description": "读取保留窗口内最新报告经当前源码快照核对后的测试状态。target 可指定 Project、Environment、Domain 或 Interface；返回层级范围内的分页用例摘要。代码变化影响到的用例状态为 untested，未受影响的结果保留；过期版本报告不参与当前状态。",
-          "inputExample": "{ projectKey: \"019-superwork\", target: { kind: \"domain\", id: \"project-validation\" }, limit: 20 }",
-          "outputExample": "{ observedAt: \"…\", sourceRevision: \"sha256…\", state: \"untested\", summary: { total: 12, passed: 9, failed: 1, review: 0, untested: 2 }, totalCases: 12, offset: 0, nextOffset: null, cases: [{ testId: \"test-case-id\", state: \"untested\", sourceScopes: [\"domain:project-validation\"], expectedOutput: \"…\", actualOutput: \"源码变化，旧结果已失效。\" }] }"
         },
         {
           "name": "discover_test_suites",
           "input": "{ projectKey }",
           "output": "{ candidates }",
           "description": "发现 npm test 入口，不直接执行。",
-          "inputExample": "{ projectKey: \"019-superwork\" }",
+          "inputExample": "{ projectKey: \"B01-Superwork\" }",
           "outputExample": "{ candidates: [{ workingDirectory: \"Frontend\", command: [\"npm\", \"test\"], files: [] }] }"
+        },
+        {
+          "name": "query_test_results",
+          "input": "projectKey, mode?, target?, includePassed?, runId?, testId?, offset?, limit?, includeRaw?",
+          "output": "当前结果索引、运行摘要或证据页",
+          "description": "current 返回统计、runIds 和异常索引，includePassed 展开通过项。list 分页列历史。run 必须指定 runId，以 testId 定位单项，includeRaw 加 offset、limit 分页读取事件，下一页取 nextLogOffset。",
+          "inputExample": "{\"projectKey\": \"B01-Superwork\", \"mode\": \"list\"}",
+          "outputExample": "{runs:[],offset:0,nextOffset:null}"
         }
       ],
       "scope": "external"
@@ -540,16 +524,16 @@
     {
       "id": "test-report-ingress",
       "title": "报告接收",
-      "subtitle": "POST /api/test-runs",
-      "descriptionMarkdown": "## 描述\n接收项目测试进程提交的完整运行报告，并保存到报告所属项目的独立运行记录。调用方是具体项目中的测试进程，`projectKey` 标识报告归属；Backend 调度运行的测试由 Backend 汇总并使用同一报告持久化服务。报告的 Git commit 字段可空；但当本地 Tag 能识别出当前版本保留窗口时，commit 为空或落在窗口之外的报告会被拒绝，因为无法可靠归属到当前版本或上一版本。没有可识别本地版本窗口的项目仍可提交空 commit 报告。",
+      "subtitle": "testRuns.ingest · oRPC",
+      "descriptionMarkdown": "## 描述\n被测项目测试进程通过 Frontend 的 `@orpc/client` 调用 Backend `testRuns.ingest` 上传完整结构化运行报告。Backend 校验报告结构、项目目录与版本归属，保存到独立运行记录并返回 Run ID；测试状态、历史与详情由 oRPC 查询。Backend 调度的项目测试使用同一报告持久化服务。",
       "operations": [
         {
           "name": "ingestTestRun",
-          "input": "TestRunReport",
-          "output": "{ runId: string; stored: true }",
-          "description": "提交一个完整测试运行报告。Backend 校验报告结构和项目目录；如果项目存在可识别的两版本保留窗口，报告必须包含属于当前 Plan 或上一已发布版本范围的 Git commit。没有可识别版本窗口时允许 commit 为空。保存后发布该项目的测试变更事件；报告超过 5 MB 时拒绝请求。",
-          "inputExample": "{ schemaVersion: 5, runId: \"12345678-1234-1234-1234-123456789012\", projectKey: \"019-superwork\", scope: { kind: \"project\" }, commit: \"40 位 Git SHA 或 null\", startedAt: \"2026-11-04T08:00:00.000Z\", finishedAt: \"2026-11-04T08:00:12.000Z\", state: \"passed\", exitCode: 0, complete: true, summary: { total: 1, passed: 1, failed: 0, review: 0, untested: 0 }, sourceFingerprints: { \"project:019-superwork\": \"64 位 SHA-256\" }, cases: [{ testId: \"test-example\", title: \"报告可保存\", state: \"passed\", expectedOutput: \"报告已保存\", actualOutput: \"报告已保存\", targetIds: [\"test-report-ingress\"], sourceScopes: [\"project:019-superwork\"], requiresReview: false, review: { state: \"not-required\" }, events: [] }] }",
-          "outputExample": "HTTP 201 { runId: \"12345678-1234-1234-1234-123456789012\", stored: true }"
+          "input": "report: TestRunReport",
+          "output": "{ runId: string, stored: true }",
+          "description": "提交完整测试运行报告。Backend 校验报告结构和项目目录；存在可识别的版本保留窗口时，报告必须包含属于当前 Plan 或上一已发布版本范围的 Git commit。保存后发布项目测试变更事件；报告超过 5 MB 时拒绝。",
+          "inputExample": "testRuns.ingest(report)",
+          "outputExample": "{ \"runId\": \"12345678-1234-1234-1234-123456789012\", \"stored\": true }"
         }
       ]
     },
@@ -564,7 +548,7 @@
           "input": "projectKey, snapshot, targets: TestRunScope[], selectedIds?: string[]",
           "output": "Promise<{observedAt?,sourceRevision?,tests?,targets,error?}>",
           "description": "按任务目标汇总当前有效结果，并返回选中测试的 ID、状态和有效性。",
-          "inputExample": "readTaskTestTargets(\"019-superwork\", snapshot, [])",
+          "inputExample": "readTaskTestTargets(\"B01-Superwork\", snapshot, [])",
           "outputExample": "{ targets: [] }"
         }
       ]

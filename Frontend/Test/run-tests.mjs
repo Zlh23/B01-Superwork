@@ -12,6 +12,7 @@ process.env.TSX_TSCONFIG_PATH = path.join(environmentRoot, "tsconfig.json");
 const { register } = await import("tsx/esm/api");
 register();
 const { captureTestSourceFingerprints } = await import("../../Backend/src/ProjectValidation/testSourceState.ts");
+const { createBackendClient } = await import("../src/orpc/client.ts");
 const sourceState = await captureTestSourceFingerprints(projectKey);
 const runId = process.env.SUPERWORK_TEST_RUN_ID || randomUUID();
 const startedAt = new Date().toISOString();
@@ -152,13 +153,8 @@ async function finalizeReport(exitCode, signal) {
   await rm(registryFile, { force: true });
   const endpoint = process.env.SUPERWORK_CORE_URL || "http://127.0.0.1:9664";
   try {
-    const response = await fetch(new URL("/api/test-runs", endpoint), {
-      method: "POST",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify(report),
-      signal: AbortSignal.timeout(2_000),
-    });
-    if (!response.ok) throw new Error(`Backend returned HTTP ${response.status}`);
+    const client = createBackendClient(new URL(endpoint).origin);
+    await client.testRuns.ingest(report, { signal: AbortSignal.timeout(2_000) });
     console.log(`\nSuperwork report stored by Backend (${runId.slice(0, 8)}).`);
   } catch (error) {
     console.log(`\nSuperwork report saved locally (${runId.slice(0, 8)}); Backend endpoint unavailable: ${error instanceof Error ? error.message : String(error)}`);

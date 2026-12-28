@@ -2,7 +2,7 @@
   "id": "agent-skills",
   "environmentId": "agent",
   "name": "AgentSkills",
-  "intro": "保存面向外部 Agent 的可复用工作流与动作 Skill。Skills 描述审查、实现、文档更新、测试证据、协作和发布准备等工作方法；项目的当前目标、决策、验收标准及证据仍记录在 Superwork Roadmap/Plan。外部 Agent 从 Superwork 项目文档及任务定位对应 Skill，通过 Superwork MCP 操作项目记录。此 Domain 记录外部 Agent 可用的指导内容，不代表 019 内部托管 Agent。",
+  "intro": "保存面向外部 Agent 的可复用工作流与动作 Skill。Skills 描述审查、实现、文档更新、测试证据、协作和发布准备等工作方法；项目的当前目标、决策、验收标准及证据仍记录在 Superwork Roadmap/Plan。外部 Agent 从 Superwork 项目文档及任务定位对应 Skill，通过 Superwork MCP 操作项目记录。此 Domain 记录外部 Agent 可用的指导内容，不代表 B01 内部托管 Agent。",
   "data": [],
   "features": [
     {
@@ -11,7 +11,7 @@
       "sections": [
         {
           "title": "Skill 归属",
-          "contentMarkdown": "每个 Agent Skill 位于 `Agent/src/AgentSkills/<skill-id>/SKILL.md`，由该仓库维护和发布。`superwork-action-feature-prototype` 规定可选 Feature 原型的说明内容、稳定目录位置和独立复现实验方式。`superwork-action-refresh-mcp-skills` 分别指导更新 MCP 服务工具和安装后的 Skill 副本，并说明主机重连与新会话加载的验证方式。"
+          "contentMarkdown": "每个 Agent Skill 位于 `Agent/src/AgentSkills/<skill-id>/SKILL.md`，由该仓库维护和发布。`superwork-action-feature-prototype` 规定可选 Feature 原型的说明内容、稳定目录位置和独立复现实验方式。`superwork-action-refresh-mcp-skills` 分别指导更新 MCP 服务工具和安装后的 Skill 副本，并说明主机重连与新会话加载的验证方式。 `superwork-action-debug` 将用户报告作为故障依据，从代码和正确行为定位机制。复杂故障可通过独立原型、真实输入和正式入口逐层验证，无需精确复现原场景。"
         },
         {
           "title": "任务与提交流程",
@@ -23,7 +23,7 @@
         },
         {
           "title": "新会话接手",
-          "contentMarkdown": "已知任务 ID 时先读取 read_task_context。已知文档 ID 时直接读取文档。目标只有描述时，用 find_project_work 一次定位任务、里程碑状态和项目文档。任务上下文按需展开文档、测试或证据。已连接的工具契约可复用，写入后读取回执即可确认已提交的状态。按请求补读实际需要的 Roadmap、项目地图、诊断、测试报告或版本历史。涉及设计理由时查原始决策记录，涉及实现时核对相关源码与工作区。接手工作所需的任务范围、验收条件和证据保存在原任务中。UI 修改也使用通用实施流程，按适用范围执行项目自动化检查。界面呈现和交互体验由用户在实际使用中确认。"
+          "contentMarkdown": "已知任务 ID 时先读取 query_tasks（taskId）。已知文档 ID 时直接读取文档。目标只有描述时，用 query_tasks（query） 一次定位任务、里程碑状态和项目文档。任务上下文按需展开文档、测试或证据。已连接的工具契约可复用，写入后读取回执即可确认已提交的状态。按请求补读实际需要的 Roadmap、项目地图、诊断、测试报告或版本历史。涉及设计理由时查原始决策记录，涉及实现时核对相关源码与工作区。接手工作所需的任务范围、验收条件和证据保存在原任务中。UI 修改也使用通用实施流程，按适用范围执行项目自动化检查。界面呈现和交互体验由用户在实际使用中确认。"
         },
         {
           "title": "测试执行与异常复核",
@@ -31,7 +31,7 @@
         },
         {
           "title": "项目工作流说明",
-          "contentMarkdown": "ProjectRecord.workflows 保存面向人的项目上手和操作说明，与当前 Plan 任务分开。Superwork router 与 project-context Skills 要求每次接手项目时检查该集合；发现主要流程缺失、说明不完整或与已变更行为过时时，应依据项目源码、记录及 Skills 主动补齐，不等待单独的文档请求。经 apply_project_patch 更新 ProjectRecord.workflows；先读取完整集合并保留其他条目。每项说明适用场景、前置条件、实际工具/命令、步骤、失败或分流处理与完成标准。项目指南面向项目使用，不复制整个通用 Agent Skill。"
+          "contentMarkdown": "ProjectRecord.workflows 保存面向人的项目上手和操作说明，与当前 Plan 任务分开。Superwork router 与 project-context Skills 要求每次接手项目时检查该集合；发现主要流程缺失、说明不完整或与已变更行为过时时，应依据项目源码、记录及 Skills 主动补齐，不等待单独的文档请求。经 apply_project_patch 更新 ProjectRecord.workflows；检查 workflowIndex，用 workflowIds 读取对应原文，再通过 upsert_workflow 局部更新并保留其他条目。每项说明适用场景、前置条件、实际工具/命令、步骤、失败或分流处理与完成标准。项目指南面向项目使用，不复制整个通用 Agent Skill。"
         }
       ]
     }

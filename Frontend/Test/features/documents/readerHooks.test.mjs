@@ -60,19 +60,17 @@ test('SourceReader loads a selected Domain source file by project and path', asy
   const requests = [];
   let resolveBody;
   const bodyPromise = new Promise(resolve => { resolveBody = resolve; });
-  globalThis.fetch = async url => {
-    requests.push(String(url));
+  globalThis.fetch = async (url, init) => {
+    requests.push({ url: String(url), body: JSON.parse(init?.body || '{}').json });
     await bodyPromise;
-    return Response.json({ content: 'one\ntwo\nthree\nfour\n' });
+    return Response.json({ json: { path: sourceBodyPath, content: 'one\ntwo\nthree\nfour\n' } });
   };
   await act(() => root.render(React.createElement(SourceReader, sourceBodyProps())));
   assert.match(dom.window.document.body.textContent, /正在读取源码正文/);
   assert.equal(requests.length, 1);
-  const url = new URL(requests[0], 'http://localhost');
-  assert.equal(url.pathname, '/api/project/source');
-  assert.equal(url.searchParams.get('name'), 'alpha');
-  assert.equal(url.searchParams.has('aspect'), false);
-  assert.equal(url.searchParams.get('path'), sourceBodyPath);
+  const url = new URL(requests[0].url, 'http://localhost');
+  assert.equal(url.pathname, '/api/rpc/project/source');
+  assert.deepEqual(requests[0].body, { name: 'alpha', path: sourceBodyPath });
   await act(async () => { resolveBody(); await new Promise(resolve => setTimeout(resolve, 20)); });
   assert.ok(dom.window.document.querySelector('.source-reader-body'));
   assert.match(dom.window.document.body.textContent, /three/);
@@ -81,13 +79,13 @@ test('SourceReader loads a selected Domain source file by project and path', asy
 
 test('SourceReader shows source body fetch errors for the selected file', async t => {
   const { dom, root } = installDom(t);
-  globalThis.fetch = async () => Response.json({ error: '正文不可用' }, { status: 500 });
+  globalThis.fetch = async () => Response.json({ json: {} }, { status: 500 });
   await act(() => root.render(React.createElement(SourceReader, sourceBodyProps())));
   await settle();
   const alert = dom.window.document.querySelector('.source-reader-message.is-error');
   assert.ok(alert);
   assert.equal(alert.getAttribute('role'), 'alert');
-  assert.match(alert.textContent, /正文不可用/);
+  assert.ok(alert.textContent.trim().length > 0);
   assert.equal(dom.window.document.querySelector('.source-reader-body'), null);
 });
 

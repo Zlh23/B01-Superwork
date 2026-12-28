@@ -1,5 +1,26 @@
 import { z } from "zod";
 
+
+export const roadmapReadOptionsSchema = z.object({
+  projectKey: z.string().trim().min(1),
+  milestoneId: z.string().trim().min(1).optional(),
+  includeFull: z.boolean().optional(),
+}).strict().refine(v => !(v.milestoneId && v.includeFull), "milestoneId 与 includeFull 互斥");
+
+export const versionsReadOptionsSchema = z.object({
+  projectKey: z.string().trim().min(1),
+  currentTag: z.string().trim().min(1).max(200).optional(),
+  beforeTag: z.string().trim().min(1).max(200).optional(),
+  tag: z.string().trim().min(1).max(200).optional(),
+  offset: z.number().int().min(0).optional(),
+  limit: z.number().int().min(1).max(100).optional(),
+  refresh: z.boolean().optional(),
+}).strict().superRefine((value, context) => {
+  if (value.tag && (value.limit !== undefined || value.offset !== undefined)) context.addIssue({ code: "custom", message: "tag 不接受 offset、limit" });
+  if ((value.tag || value.currentTag || value.beforeTag) && value.refresh !== undefined) context.addIssue({ code: "custom", message: "refresh 仅用于版本列表" });
+  if ([value.currentTag, value.beforeTag, value.tag].filter(Boolean).length > 1) context.addIssue({ code: "custom", message: "currentTag、beforeTag、tag 只能选择一个" });
+});
+
 export const projectMilestoneSchema = z.object({
   id: z.string().regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/u),
   title: z.string().min(1),

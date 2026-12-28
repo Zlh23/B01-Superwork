@@ -4,7 +4,7 @@ import { useMemo, type CSSProperties, type ReactNode } from "react";
 import type { SuperworkData, SuperworkEnvironment, SuperworkFeature, SuperworkInterface, ProjectGraph } from "../../../../Backend/src/ProjectData/localWorkspaceContract";
 import { colorsForDomains, displayEnvName } from "../displayModel";
 import type { DocumentNavigation, FeatureFocus, FocusInput } from "../../WorkspaceLayout/navigation/focusModel";
-import { WorkspaceLayoutTree, type SplitDefinition } from "../../shared/workspaceSplit";
+import { WorkspaceLayoutTree, type WorkspaceSplitDefinition } from "@a03/workspace-ui";
 import { findSplitDefinition } from "../../shared/workbenchLayoutTree";
 import { ProjectGraphView } from "./ProjectGraphView";
 import { DomainOverview } from "./OverviewSectionsView";
@@ -61,7 +61,7 @@ export function EnvironmentPanel({ projectKey, projectGraph, environments, previ
   </div>;
 }
 
-export function DomainPanel({ projectGraph, environments, previousEnvironments = [], comparisonActive = false, view, onDocsFocus, onSelectSourceFile, openFeatures, onOpenFeaturesChange, selectedEntity, onSelectFeature, onSelectInterface, testIndicators, part = "all", layoutDefinition }: DomainPanelProps & { layoutDefinition?: SplitDefinition }) {
+export function DomainPanel({ projectGraph, environments, previousEnvironments = [], comparisonActive = false, view, onDocsFocus, onSelectSourceFile, openFeatures, onOpenFeaturesChange, selectedEntity, onSelectFeature, onSelectInterface, testIndicators, part = "all", layoutDefinition }: DomainPanelProps & { layoutDefinition?: WorkspaceSplitDefinition }) {
   const env = environments.find(item => item.name === view.activeName);
   const domain = env?.domains.find(item => item.name === view.sectionId);
   const previousEnv = comparisonActive ? previousEnvironments.find(item => item.id === env?.id) : undefined;
@@ -106,7 +106,7 @@ export function DomainPanel({ projectGraph, environments, previousEnvironments =
   const distributionItems = computeItems(selectorGroups);
   const lineCount = distributionItems.reduce((sum, item) => sum + item.lineCount, 0), fileCount = distributionItems.reduce((sum, item) => sum + item.fileCount, 0);
   const polygonHeading = <div className="workbench-polygon-heading" style={{ "--domain-accent": colors[domain.name] } as CSSProperties}><div className="workbench-polygon-heading__domain"><span>Domain</span><small>{lineCount} 行 · {fileCount} 文件</small></div></div>;
-  const renderDomainRegion = (region: string, nestedLayout: SplitDefinition | null): ReactNode => {
+  const renderDomainRegion = (region: string, nestedLayout: WorkspaceSplitDefinition | null): ReactNode => {
     if (region === "domainOverview") return <div className="domain-design-desc domain-overview-scroll"><DomainOverview markdown={domain.intro} previousMarkdown={previousDomain?.intro} comparisonActive={comparisonActive} /></div>;
     if (region === "domainEntities" && nestedLayout) return <WorkspaceLayoutTree definition={nestedLayout} splitProps={{domainDataFeature:{className:"domain-entities-split",headerRowMode:"overlay",headerRow:[
       <EntityTypeHeading key="data-heading" title="Data" count={domain.data.length} changes={comparisonActive ? countChanges(compareEntityLists(domain.data, previousDomain?.data || []).map(item => item.change)) : undefined} />,

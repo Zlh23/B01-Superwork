@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
-import { FREE_PORT_LAYOUT_ALGORITHM, freePortLayoutCacheKey, freePortLayoutSnapshotKey } from "@021/frontend-engine-ui";
+import { FREE_PORT_LAYOUT_ALGORITHM, freePortLayoutCacheKey, freePortLayoutSnapshotKey } from "@a04/algorithm";
 import { superworkTest } from "../testKit.mjs";
 import { environmentFreePortGraph } from "../../src/ProjectExplorer/graphAdapters/environmentFreePortGraph.ts";
 import { projectFreePortGraph } from "../../src/ProjectExplorer/graphAdapters/projectFreePortGraph.ts";
@@ -13,7 +13,7 @@ superworkTest(
     testId: "test-domain-project-explorer",
     targetIds: ["project-explorer"],
     requiresReview: false,
-    expectedOutput: "019 将当前 Environment 的 Domain、Interface、调用关系与边界 peer 适配为 021 FreePortGraph，未连接 Interface 也保留为可见 Port。",
+    expectedOutput: "B01 将当前 Environment 的 Domain、Interface、调用关系与边界 peer 适配为 A04 FreePortGraph，未连接 Interface 也保留为可见 Port。",
   },
   import.meta.url,
   "Environment 图适配保留 Domain、未连接 Interface 与一对多目标",
@@ -95,25 +95,27 @@ superworkTest(
 superworkTest(
   {
     testId: "test-environment-algorithm-b-layout-cache-contract",
-    targetIds: ["019-superwork", "frontend", "backend", "agent"],
+    targetIds: ["B01-Superwork", "frontend", "backend", "agent"],
     requiresReview: false,
-    expectedOutput: "Backend 启动与图文档变化时自动排队计算 021 Algorithm B，并持久化通过几何硬约束的结果；Frontend 只轮询状态并读取布局快照。",
+    expectedOutput: "Backend 启动与图文档变化时自动排队计算 A04 Algorithm B，并持久化通过几何硬约束的结果；Frontend 只轮询状态并读取布局快照。",
   },
   import.meta.url,
   "Project 与 Environment 使用 Algorithm B 输入指纹和持久缓存",
   async () => {
-    assert.match(FREE_PORT_LAYOUT_ALGORITHM, /^021-algorithm-b-gpu-v[0-9]+$/u);
-    const snapshot = await loadSuperworkProject({ projectName: "019-superwork", includeSourceLineCounts: false });
+    assert.match(FREE_PORT_LAYOUT_ALGORITHM, /^a04-algorithm-b-gpu-v[0-9]+$/u);
+    const snapshot = await loadSuperworkProject({ projectName: "B01-Superwork", includeSourceLineCounts: false });
     assert.ok(snapshot.environments.length > 0, "The project must expose Environment graphs for regression acceptance");
     const assertLayoutCache = async (scope, graph, label) => {
       const snapshotKey = freePortLayoutSnapshotKey(graph);
       const cacheKey = freePortLayoutCacheKey(graph);
-      const query = new URLSearchParams({ name: "019-superwork", scope, cacheKey, snapshotKey });
-      const response = await fetch(`http://127.0.0.1:9666/api/project/layout-cache?${query}`, { cache: "no-store" });
-      assert.equal(response.ok, true, `${label} layout cache endpoint returned HTTP ${response.status}`);
-      const body = await response.json();
-      assert.ok(["idle", "queued", "running", "ready", "failed"].includes(body.status?.status), `${label} cache status must be a Backend job state`);
-      if (body.status?.status !== "ready") {
+      const response = await fetch("http://127.0.0.1:9666/api/rpc/project/layoutCache", { method:"POST", headers:{"content-type":"application/json"}, body:JSON.stringify({json:{projectKey:"B01-Superwork",scope,cacheKey,snapshotKey}}) });
+      assert.equal(response.ok, true, `${label} oRPC layout query returned HTTP ${response.status}`);
+      const envelope = await response.json();
+      const body = envelope.json;
+      assert.ok(["idle", "queued", "running", "ready", "stopped", "failed"].includes(body.status?.status), `${label} cache status must be a Backend job state`);
+      // A running optimizer may already have saved a matching, valid incumbent.
+      if (body.status.status === "ready") assert.equal(body.status.snapshotAvailable, true);
+      if (!body.status.snapshotAvailable) {
         assert.equal(body.snapshot, null, `${label} cache miss must not expose a stale Algorithm A snapshot`);
         return;
       }

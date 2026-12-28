@@ -19,7 +19,7 @@
           "name": "environments",
           "type": "SuperworkEnvironment[]",
           "required": true,
-          "description": "项目中的全部 Environment 与 Domain 文档，在同一项目快照请求中加载。"
+          "description": "项目中的全部 Environment 与 Domain 文档，在同一项目快照请求中加载；Environment 与 Domain 可分别声明实际 sourceDirectory，源码清单按该目录扫描。"
         },
         {
           "name": "rootWarnings",
@@ -436,7 +436,7 @@
       "sections": [
         {
           "title": "读取范围",
-          "contentMarkdown": "项目选择后，Backend 读取项目、Environment 与 Domain 文档生成工作台快照。源码归属只由 Environment 内部的 `<Environment>/src/<Domain>/` 路径决定；外部 Environment（如 021 FAE）的源码不作为内部 Domain 的源码清单读取。MCP `read_project_map` 默认返回层级索引和诊断数量；`scope` 可将地图限定到 Environment 或 Domain，`includeDiagnostics` 返回诊断明细，`includeGraph` 显式返回关系图。Environment 文档以 `deploymentConfigs` 数组描述本 Environment 自身的部署配置。"
+          "contentMarkdown": "项目选择后，Backend 读取项目、Environment 与 Domain 文档生成工作台快照。Domain 源码目录可通过可选 `sourceDirectory` 指定为项目内正斜杠相对路径；Environment 也可通过可选 `sourceDirectory` 指定其源码根目录。未声明时，Domain 默认使用 `<Environment>/src/<Domain>/`，Environment 默认使用与其名称相同的根目录。源码路径必须位于项目内且不能通过符号链接越界。外部 Environment（如 A04 Algorithm）的源码不作为内部 Domain 的源码清单读取。MCP `read_project_map` 默认返回层级索引和诊断数量；`scope` 可将地图限定到 Environment 或 Domain，`includeDiagnostics` 返回诊断明细，`includeGraph` 显式返回关系图。Environment 文档以 `deploymentConfigs` 数组描述本 Environment 自身的部署配置。"
         },
         {
           "title": "结构校验",
@@ -458,7 +458,7 @@
       "sections": [
         {
           "title": "项目目录清单",
-          "contentMarkdown": "工作台入口通过本 Domain 的目录能力读取项目列表。它只扫描配置根目录的直接子目录，以各项目的 `.Superwork/project.json` 识别项目并读取显示名称；不递归搜索，也不把任意文件夹作为项目。"
+          "contentMarkdown": "只检查 SUPERWORK_PROJECTS_ROOT 工作区下的两层目录，即根项目与一级文件夹内的项目，不搜索第三层，默认位置是 Backend 工作目录向上三级。发现普通文件 .Superwork/project.json 即停止进入该项目的子目录。忽略隐藏目录、node_modules 和符号链接。清单只显示具有可读、非空项目名的项目。损坏的项目不影响同级项目。\n\nprojects.list 与 list_projects 返回 id、name 和 folders。folders 只包含一级文件夹名，根项目为空数组。目录名唯一时直接作为项目键，例如 B/B01-Superwork 的键为 B01-Superwork。同名项目以相对路径区分，调用方使用清单返回的 id。加载时只匹配发现的项目，拒绝路径穿越。"
         },
         {
           "title": "选择后的加载",
@@ -498,7 +498,7 @@
         },
         {
           "title": "监听范围",
-          "contentMarkdown": "监听项目目录清单、项目根目录、.Superwork 文档及 Environment 源码目录；递归监听在嵌套 Git 子仓库边界停止；外部 Environment 的实现不作为内部 Domain 源码递归读取。Backend 的 test-results 运行报告目录属于生成数据，不参与项目快照文件监视。Roadmap 文件变化标记规划数据，项目和源码变化标记工作台快照；测试报告写入通过 ProjectValidation 显式发布 tests 范围事件。短时间内的重复文件事件会合并，SSE 每 20 秒发送 keep-alive。"
+          "contentMarkdown": "项目清单监听一级分组目录、项目根目录及 .Superwork/project.json，新增、删除、移动或重命名后重新扫描并更新监听范围。项目快照另行监听项目根目录、.Superwork 文档及 Environment 源码目录；递归监听在嵌套 Git 子仓库边界停止；外部 Environment 的实现不作为内部 Domain 源码递归读取。Backend 的 test-results 运行报告目录属于生成数据，不参与项目快照文件监视。Roadmap 文件变化标记规划数据，项目和源码变化标记工作台快照；测试报告写入通过 ProjectValidation 显式发布 tests 范围事件。短时间内的重复文件事件会合并，SSE 每 20 秒发送 keep-alive。"
         },
         {
           "title": "运行边界",
@@ -524,7 +524,7 @@
         },
         {
           "title": "警告",
-          "contentMarkdown": "警告表示项目仍可展示，但结构或关系需要修正：项目图 Interface 没有匹配到定义、定义归属错误、缺少调用方、调用方重复或引用无效；Domain Interface 未被项目图声明；外部 Environment 未连接 Interface；有源码文件的 Domain 完全没有 Feature 文档；项目根目录项不符合 已登记的 Environment 目录规则；Domain 源码目录缺失、为空或无法读取。诊断保留错误/警告级别以及消息中的 Environment、Domain、Interface 或路径上下文。"
+          "contentMarkdown": "警告表示项目仍可展示，但结构或关系需要修正：项目图 Interface 没有匹配到定义、定义归属错误、缺少调用方、调用方重复或引用无效；Domain Interface 未被项目图声明；外部 Environment 未连接 Interface；有源码文件的 Domain 完全没有 Feature 文档；项目根目录项未被 Environment 或 Domain 源码目录登记；Environment/Domain 源码目录缺失、为空或无法读取。Environment 可用可选 `sourceDirectory` 指明项目内源码根目录；Domain 可用可选 `sourceDirectory` 指明其实际源码目录。未声明时仍按 `<Environment>/src/<Domain>/` 推导。绝对路径、越界路径和指向项目外部的符号链接无效。"
         },
         {
           "title": "不产生诊断的合法情况",
@@ -550,7 +550,7 @@
         },
         {
           "title": "局部补丁与并发",
-          "contentMarkdown": "MCP 补丁在项目写入队列中基于最新文档原子提交，不需要 Agent 传 revision。已有实体字段用 `set_field`；修改 Interface operation、Feature section 或 Data field 时用 `set_entity_item_fields`，只传稳定实体 ID、子项键和变更字段；新增实体才提交完整实体。Feature 的可选 `prototype` 字段通过 `set_field` 写入非空 Markdown 说明。Interface/Domain 变更会同步项目图。"
+          "contentMarkdown": "MCP 补丁在项目写入队列中基于最新文档串行提交，不需要 Agent 传 revision。已有实体字段用 `set_field`；修改 Interface operation、Feature section 或 Data field 时用 `set_entity_item_fields`，只传稳定实体 ID、子项键和变更字段；新增实体才提交完整实体。Feature 的可选 `prototype` 字段通过 `set_field` 写入非空 Markdown 说明。Interface/Domain 变更会同步项目图。\n\nBackend/src/ProjectData/documentStorage.ts 使用 A02 FileKit 的 resolveInside 限定写入范围，stage 暂存变更，commit 批量提交写入和删除。提交失败时按逆序尝试恢复并报告恢复错误。多文件提交不保证进程崩溃时的原子性。"
         },
         {
           "title": "首次初始化",
@@ -598,7 +598,7 @@
         },
         {
           "title": "访问与更新",
-          "contentMarkdown": "Roadmap/Plan 通过项目数据 API 读取，通过 Backend MCP 的 JSON Patch 局部修改；补丁串行校验并提交，不使用 revision。版本选择时默认只请求紧邻的上一已发布 Tag；本地当前 Plan 与 GitHub 历史定位并行加载。更早 Tag 仅在用户显式展开历史版本时枚举，且只有选中具体 Tag 后才读取其 Roadmap/Plan。校验里程 ID 唯一、版本认领目标存在，且任务只关联该版本已认领的里程。"
+          "contentMarkdown": "Roadmap/Plan 通过项目数据 API 读取，通过 Backend MCP 的 update_roadmap 类型化变更 局部修改；补丁串行校验并提交，不使用 revision。版本选择时默认只请求紧邻的上一已发布 Tag；本地当前 Plan 与 GitHub 历史定位并行加载。更早 Tag 仅在用户显式展开历史版本时枚举，且只有选中具体 Tag 后才读取其 Roadmap/Plan。校验里程 ID 唯一、版本认领目标存在，且任务只关联该版本已认领的里程。"
         },
         {
           "title": "按需读取与稳定 ID 修改",
@@ -606,7 +606,7 @@
         },
         {
           "title": "任务上下文",
-          "contentMarkdown": "已知任务 ID 时，read_task_context 默认只返回任务、里程碑状态、关联 ID 和证据数量。文档预览、测试详情和历史证据可按需展开。只有任务描述时，find_project_work 一次返回候选任务、里程碑状态和文档定位。Roadmap 批量修改回执提供变更 ID、状态和诊断。"
+          "contentMarkdown": "已知任务 ID 时，query_tasks（taskId） 默认只返回任务、里程碑状态、关联 ID 和证据数量。文档预览、测试详情和历史证据可按需展开。只有任务描述时，query_tasks（query） 一次返回候选任务、里程碑状态和文档定位。Roadmap 批量修改回执提供变更 ID、状态和诊断。"
         }
       ]
     },
@@ -661,38 +661,38 @@
       "id": "superwork-mcp-api",
       "title": "文档 MCP",
       "subtitle": "Frontend 9664 → Backend 9666 · POST /api/mcp",
-      "descriptionMarkdown": "## 描述\n外部 Agent 应连接 019 的 Frontend MCP 入口 `http://127.0.0.1:9664/api/mcp`。Frontend 在 9664 提供同源路由代理，将 `/api/mcp` 请求转发到 Backend 的 `http://127.0.0.1:9666/api/mcp`；MCP 业务逻辑由 Backend 实现，Backend 也可供本机内部直接访问。Agent 通过 MCP 进行项目初始化、项目索引、实体读取、批量文档补丁、Roadmap/Plan 更新、测试控制与项目混合搜索。新项目先用 `initialize_project_documents` 建立 Project、Environment、Domain 文档与空 Roadmap；实体细节随后用局部补丁补全。搜索组合中英文关键词与语义召回，返回可定位摘录；源码按需读取，搜索不读取源码正文或请求 GitHub。响应使用紧凑 JSON；实体上下文、诊断明细和关系图按需读取。Backend 串行校验并提交文档。\n\n## 输入\nStreamable HTTP JSON-RPC 请求；方法为 `initialize`、`tools/list` 或 `tools/call`。工具调用输入由当次 MCP Schema 定义，包括 `projectKey`、目标实体与局部补丁。\n\n## 输出\nMCP JSON-RPC 响应封装的工具结果；读取操作返回紧凑项目数据，写入操作返回变更项与结构诊断。无效参数或文档校验失败会返回工具错误，不提交无效文档。\n\n## 输入示例\n```json\n{ \"jsonrpc\": \"2.0\", \"id\": 8, \"method\": \"tools/call\", \"params\": { \"name\": \"read_project_map\", \"arguments\": { \"projectKey\": \"019-superwork\", \"includeDiagnostics\": true } } }\n```\n\n## 输出示例\n```json\n{ \"jsonrpc\": \"2.0\", \"id\": 8, \"result\": { \"content\": [{ \"type\": \"text\", \"text\": \"{\\\\\\\"project\\\\\\\":{\\\\\\\"id\\\\\\\":\\\\\\\"019-superwork\\\\\\\"},\\\\\\\"diagnostics\\\\\\\":{\\\\\\\"errors\\\\\\\":[],\\\\\\\"warnings\\\\\\\":[]}}\" }] } }\n```",
+      "descriptionMarkdown": "## 描述\n外部 Agent 应连接 B01 的 Frontend MCP 入口 `http://127.0.0.1:9664/api/mcp`。Frontend 在 9664 提供同源路由代理，将 `/api/mcp` 请求转发到 Backend 的 `http://127.0.0.1:9666/api/mcp`；MCP 业务逻辑由 Backend 实现，Backend 也可供本机内部直接访问。Agent 通过 MCP 进行项目初始化、项目索引、实体读取、批量文档补丁、Roadmap/Plan 更新、测试控制与项目混合搜索。新项目先用 `initialize_project_documents` 建立 Project、Environment、Domain 文档与空 Roadmap；实体细节随后用局部补丁补全。搜索组合中英文关键词与语义召回，返回可定位摘录；源码按需读取，搜索不读取源码正文或请求 GitHub。响应使用紧凑 JSON；实体上下文、诊断明细和关系图按需读取。Backend 串行校验并提交文档。\n\n## 输入\nStreamable HTTP JSON-RPC 请求；方法为 `initialize`、`tools/list` 或 `tools/call`。工具调用输入由当次 MCP Schema 定义，包括 `projectKey`、目标实体与局部补丁。\n\n## 输出\nMCP JSON-RPC 响应封装的工具结果；读取操作返回紧凑项目数据，写入操作返回变更项与结构诊断。无效参数或文档校验失败会返回工具错误，不提交无效文档。\n\n## 输入示例\n```json\n{ \"jsonrpc\": \"2.0\", \"id\": 8, \"method\": \"tools/call\", \"params\": { \"name\": \"read_project_map\", \"arguments\": { \"projectKey\": \"B01-Superwork\", \"includeDiagnostics\": true } } }\n```\n\n## 输出示例\n```json\n{ \"jsonrpc\": \"2.0\", \"id\": 8, \"result\": { \"content\": [{ \"type\": \"text\", \"text\": \"{\\\\\\\"project\\\\\\\":{\\\\\\\"id\\\\\\\":\\\\\\\"B01-Superwork\\\\\\\"},\\\\\\\"diagnostics\\\\\\\":{\\\\\\\"errors\\\\\\\":[],\\\\\\\"warnings\\\\\\\":[]}}\" }] } }\n```",
       "operations": [
         {
           "name": "list_projects",
-          "input": "{}",
-          "output": "Project[]",
+          "input": "offset?, limit?",
+          "output": "projects, nextOffset",
           "description": "列出已初始化、可读取的项目目录 ID 与显示名称。",
           "inputExample": "{}",
-          "outputExample": "[{\"id\":\"019-superwork\",\"name\":\"019 Superwork\"}]"
+          "outputExample": "{projects:[{id:\"B01-Superwork\",name:\"B01 Superwork\"}],nextOffset:null}"
         },
         {
           "name": "read_project_map",
           "input": "{ projectKey, scope?, includeGraph?, includeDiagnostics?, includeTestCatalog? }",
           "output": "ProjectMap",
           "description": "默认返回 Project、Environment、Domain 与实体 ID 索引，不附带测试目录或关系图。scope 可限定单个 Environment 或 Domain；includeTestCatalog、includeGraph、includeDiagnostics 分别显式请求完整测试目录、关系图与诊断明细。",
-          "inputExample": "{ projectKey: \"019-superwork\", scope: { kind: \"domain\", id: \"project-data\" }, includeGraph: true, includeDiagnostics: false }",
+          "inputExample": "{ projectKey: \"B01-Superwork\", scope: { kind: \"domain\", id: \"project-data\" }, includeGraph: true, includeDiagnostics: false }",
           "outputExample": "{ \"graph\": { \"externalEnvironments\": [{ \"id\": \"external-agent\", \"interfaces\": [{ \"id\": \"superwork-mcp-api\", \"callers\": [{ \"externalEnvironmentId\": \"external-agent\" }] }] }], \"interfaces\": [{ \"interfaceId\": \"superwork-mcp-api\", \"definitionDomainId\": \"project-data\", \"callers\": [{ \"externalEnvironmentId\": \"external-agent\" }] }] }, \"diagnostics\": { \"errors\": [], \"warnings\": [] } }"
         },
         {
           "name": "read_entity",
-          "input": "{ projectKey, target, includeContext? }",
+          "input": "projectKey, target, includeContext?, workflowIds?, includeFull?",
           "output": "{ entity, context? }",
-          "description": "按 ID 读取实体；includeContext 附带相关接口绑定与诊断。",
-          "inputExample": "{ projectKey: \"019-superwork\", target: { kind: \"interface\", domainId: \"project-data\", id: \"superwork-mcp-api\" }, includeContext: true }",
+          "description": "项目默认返回 workflowIndex，workflowIds 展开指定正文并列出 missingWorkflowIds，includeFull 读完整项目。其余实体按 ID 读取。",
+          "inputExample": "{ projectKey: \"B01-Superwork\", target: { kind: \"interface\", domainId: \"project-data\", id: \"superwork-mcp-api\" }, includeContext: true }",
           "outputExample": "{ entity: { id: \"superwork-mcp-api\", title: \"Superwork 文档 MCP\" }, context: { interfaceBindings: [...], diagnostics: { errors: [], warnings: [] } } }"
         },
         {
           "name": "apply_project_patch",
           "input": "{ projectKey, changes: ProjectPatch[] (including replace_test_catalog for explicit whole-catalog replacement) }",
           "output": "{ ok, changed, operations, diagnostics: { errors, warnings } }",
-          "description": "在 Backend 最新文档上按 ID 应用局部变更并原子校验。已有普通字段用 set_field；数组子项用 set_entity_item_fields。Domain 定义的 Interface 用 upsert_entity 并绑定实际调用方；外部服务提供的 Interface 直接写在 set_external_environments 对应 Environment 的 interfaces 数组中，并列出调用方 Domain。 测试目录完整替换仅通过显式 replace_test_catalog 批量操作；单条测试记录通过 kind=test 的稳定 Test ID 用 set_field 修改。",
-          "inputExample": "{ projectKey: \"019-superwork\", changes: [{ op: \"set_external_environments\", externalEnvironments: [{ id: \"external-agent\", name: \"外部 Agent\", interfaces: [{ id: \"external-agent-superwork-mcp\", title: \"Superwork MCP 客户端\", subtitle: \"POST /api/mcp · MCP\", descriptionMarkdown: \"## 描述\\n外部 Agent 通过 Superwork MCP 读取和更新任务上下文。\", operations: [...], callers: [{ domainId: \"project-validation\" }] }] }] }] }",
+          "description": "在 Backend 最新文档上按 ID 应用局部变更并原子校验。已有普通字段用 set_field；数组子项用 set_entity_item_fields。Domain 定义的 Interface 用 upsert_entity 并绑定实际调用方；外部服务提供的 Interface 直接写在 set_external_environments 对应 Environment 的 interfaces 数组中，并列出调用方 Domain。 测试目录完整替换仅通过显式 replace_test_catalog 批量操作；单条测试记录通过 kind=test 的稳定 Test ID 用 set_field 修改。 指南使用 upsert_workflow 按 ID 局部写入。",
+          "inputExample": "{ projectKey: \"B01-Superwork\", changes: [{ op: \"set_external_environments\", externalEnvironments: [{ id: \"external-agent\", name: \"外部 Agent\", interfaces: [{ id: \"external-agent-superwork-mcp\", title: \"Superwork MCP 客户端\", subtitle: \"POST /api/mcp · MCP\", descriptionMarkdown: \"## 描述\\n外部 Agent 通过 Superwork MCP 读取和更新任务上下文。\", operations: [...], callers: [{ domainId: \"project-validation\" }] }] }] }] }",
           "outputExample": "{ ok: true, changed: [{ kind: \"domain\", id: \"project-data\" }], operations: 1, diagnostics: { errors: 0, warnings: 0 } }"
         },
         {
@@ -704,123 +704,43 @@
           "outputExample": "{ projectKey: \"Test Snake\", created: [\".Superwork/project.json\", \".Superwork/roadmap.json\", \".Superwork/environments/backend.json\", \".Superwork/domains/snake-service.json\"], diagnostics: { errors: 0, warnings: 0 } }"
         },
         {
-          "name": "read_project_roadmap",
-          "input": "{ projectKey, includeFull? }",
-          "output": "RoadmapStatusIndex | RoadmapDocument",
-          "description": "默认只返回里程碑和任务状态索引；includeFull=true 才返回完整 Roadmap 与 Launch Plan。单项读取和分页由 read_project_milestone、read_project_task、list_project_tasks 提供。",
-          "inputExample": "{ projectKey: \"019-superwork\" }",
-          "outputExample": "{ document: { schemaVersion: 6, roadmap: { milestones: [] }, launchPlans: { current: { summary: \"暂无计划\", overview: \"\", milestoneIds: [], tasks: [] } } } }"
-        },
-        {
-          "name": "apply_project_roadmap_patch",
-          "input": "{ projectKey: string, patches: JsonPatch[] }",
-          "output": "{ projectKey, path, applied: string[] }",
-          "description": "保留 JSON Patch 作为显式批量接口。一般任务与里程碑修改使用 apply_project_roadmap_changes 的稳定 ID 操作；写入均经过完整结构和引用校验并原子提交。",
-          "inputExample": "{ projectKey: \"019-superwork\", patches: [{ op: \"replace\", path: \"/launchPlans/current/tag\", value: \"alpha-2.0\" }] }",
-          "outputExample": "{ projectKey: \"019-superwork\", path: \".Superwork/roadmap.json\", applied: [\"replace\"] }"
-        },
-        {
-          "name": "list_project_launch_versions",
-          "input": "{ projectKey: string, refresh?: boolean }",
-          "output": "{ repository, versions: LaunchVersion[] }",
-          "description": "列出已发布 Tags 与概述；Backend 进程内存缓存，refresh=true 强制更新。",
-          "inputExample": "{ projectKey: \"019-superwork\", refresh: true }",
-          "outputExample": "{ repository: \"github.com/owner/repo\", versions: [{ tag: \"alpha-2.0\", commit: \"…\", url: \"https://github.com/owner/repo/tree/alpha-2.0\", summary: \"真实项目试用\" }] }"
-        },
-        {
-          "name": "read_project_launch_plan",
-          "input": "{ projectKey: string, tag: string }",
-          "output": "{ tag, commit, plan }",
-          "description": "读取 GitHub Tag 对应 commit 中的 Roadmap JSON 快照及其版本 Plan。",
-          "inputExample": "{ projectKey: \"019-superwork\", tag: \"alpha-2.0\" }",
-          "outputExample": "{ tag: \"alpha-2.0\", commit: \"…\", plan: { summary: \"真实项目试用\", overview: \"…\", tasks: [] } }"
-        },
-        {
           "name": "search_project",
-          "input": "{ projectKey, query, types?, scope?, planScope?, limit? }",
+          "input": "{ projectKey, query, types?, scope?, planScope?, limit? }, offset?",
           "output": "SearchResponse",
           "description": "对项目文档和计划执行中文/英文加权关键词及 Embedding 语义混合检索，RRF 合并排序。默认搜索全部当前文档与本地 Tag 快照；可按实体类型、Environment/Domain 和计划范围过滤。向量增量缓存，返回有限摘录和实体路径。只索引源码路径，不读取源码正文；只读取本地 Tag 快照，不请求 GitHub。语义服务不可用时返回关键词结果及诊断。",
-          "inputExample": "{ projectKey: \"019-superwork\", query: \"项目目录清单如何被读取\", types: [\"feature\", \"operation\", \"source\"], scope: { kind: \"domain\", id: \"project-data\" }, planScope: \"all\", limit: 8 }",
+          "inputExample": "{ projectKey: \"B01-Superwork\", query: \"项目目录清单如何被读取\", types: [\"feature\", \"operation\", \"source\"], scope: { kind: \"domain\", id: \"project-data\" }, planScope: \"all\", limit: 8 }",
           "outputExample": "{ \"retrievalMode\": \"hybrid\", \"total\": 1, \"returned\": 1, \"truncated\": false, \"results\": [{ \"type\": \"operation\", \"id\": \"read_entity\", \"path\": \"Backend / ProjectData / Superwork 文档 MCP\", \"matchedField\": \"description\", \"excerpt\": \"按 ID 读取实体…\" }] }"
         },
         {
           "name": "read_project_tests",
           "input": "{ projectKey, group?, environmentId?, domainId?, interfaceId?, offset?, limit? }",
-          "output": "{ total, offset, limit, tests }",
-          "description": "按目录分组、Environment、Domain 或 Interface 筛选并分页读取测试条目；单项通过 read_entity 按 Test ID 读取。",
-          "inputExample": "{ projectKey: \"019-superwork\", domainId: \"project-data\", limit: 20 }",
-          "outputExample": "{ total: 4, offset: 0, limit: 20, tests: [{ id: \"...\", group: \"domains\" }] }"
-        },
-        {
-          "name": "read_project_milestone",
-          "input": "{ projectKey, milestoneId }",
-          "output": "{ projectKey, milestone }",
-          "description": "按稳定 ID 读取单个项目里程碑。",
-          "inputExample": "{ projectKey: \"019-superwork\", milestoneId: \"project-graph-layout-quality\" }",
-          "outputExample": "{ milestone: { id: \"project-graph-layout-quality\", title: \"...\", status: \"in_progress\" } }"
-        },
-        {
-          "name": "read_project_task",
-          "input": "{ projectKey, taskId, evidence?, evidenceOffset?, evidenceLimit? }",
-          "output": "{ projectKey, task }",
-          "description": "按稳定 ID 读取单个当前任务；默认省略 acceptanceEvidence，可显式返回摘要、完整证据或一页证据。",
-          "inputExample": "{ projectKey: \"019-superwork\", taskId: \"...\", evidence: \"page\", evidenceOffset: 0, evidenceLimit: 20 }",
-          "outputExample": "{ task: { id: \"...\", status: \"in_progress\", acceptanceEvidence: { total: 300, offset: 0, limit: 20, items: [...] } } }"
-        },
-        {
-          "name": "list_project_tasks",
-          "input": "{ projectKey, milestoneId?, offset?, limit?, evidence?, evidenceOffset?, evidenceLimit? }",
-          "output": "{ total, offset, limit, tasks }",
-          "description": "按里程碑筛选并分页读取当前任务；验收证据默认省略。",
-          "inputExample": "{ projectKey: \"019-superwork\", milestoneId: \"project-graph-layout-quality\", limit: 20 }",
-          "outputExample": "{ total: 3, offset: 0, limit: 20, tasks: [{ id: \"...\", status: \"in_progress\" }] }"
-        },
-        {
-          "name": "apply_project_roadmap_changes",
-          "input": "{ projectKey, changes: RoadmapEntityOperation[] }",
-          "output": "{ ok, changed, diagnostics }",
-          "description": "按稳定 ID 批量更新任务和里程碑。普通更新不能把任务设为 completed；任务完成只能通过 complete_project_task，在当前尝试的任务测试全部通过后写入完成状态和 Run ID。里程碑完成使用 complete_project_milestone。",
-          "inputExample": "{ projectKey: \"019-superwork\", changes: [{ op: \"set_task_status\", taskId: \"...\", status: \"completed\" }] }",
-          "outputExample": "{ ok: true, changed: [{ op: \"set_task_status\", entityIds: [\"...\"], fields: [\"status\"], status: \"completed\" }], diagnostics: { errors: 0, warnings: 0 } }"
+          "output": "total, offset, limit, nextOffset, tests",
+          "description": "分页列测试 ID、标题、分组和归属。按 ID 用 read_entity 查原文。",
+          "inputExample": "{ projectKey: \"B01-Superwork\", domainId: \"project-data\", limit: 20 }",
+          "outputExample": "{total:1,offset:0,limit:50,nextOffset:null,tests:[{id:\"test-domain-agent-skills\",title:\"Agent Skills\",group:\"domains\"}]}"
         },
         {
           "name": "read_document_relations",
           "input": "{ projectKey, target, depth?: 1..5 }",
           "output": "{ target, owner, tasks, depth, edges, scope, notice? }",
           "description": "按 Domain、Feature 或内外部 Interface 查显式任务引用和接口绑定，默认 1 跳。from 为调用方，to 为定义方，Feature 只展示所属域关系。",
-          "inputExample": "{ projectKey: \"019-superwork\", target: { kind: \"domain\", id: \"project-data\" } }",
+          "inputExample": "{ projectKey: \"B01-Superwork\", target: { kind: \"domain\", id: \"project-data\" } }",
           "outputExample": "{ owner: \"domain:project-data\", depth: 1 }"
-        },
-        {
-          "name": "read_task_context",
-          "input": "{ projectKey, taskId, include? }",
-          "output": "{ projectKey, task, milestones, evidenceCount, documents?, historicalEvidence?, currentTests?, selectedTests? }",
-          "description": "默认读取任务、里程碑状态、关联 ID 和历史证据数量。include 按需展开 documents、tests 或 evidence。",
-          "inputExample": "{ projectKey: \"019-superwork\", taskId: \"read-agent-task-context\" }",
-          "outputExample": "{ task: { id: \"read-agent-task-context\" }, milestones: [], evidenceCount: 0 }"
         },
         {
           "name": "query_decision_sources",
           "input": "{ projectKey, query, offset?: number, limit?: 1..20 }",
           "output": "{ scope, historicalPlans, diagnostics, total, results, nextOffset }",
           "description": "用关键词或实体 ID 查询工作区及本地 Tag 的计划原文，返回版本、记录、命中字段与出处。候选不能直接视为已采纳的决定。",
-          "inputExample": "{ projectKey: \"019-superwork\", query: \"agent-change-context\" }",
+          "inputExample": "{ projectKey: \"B01-Superwork\", query: \"agent-change-context\" }",
           "outputExample": "{ results: [], nextOffset: null }"
-        },
-        {
-          "name": "find_project_work",
-          "input": "{ projectKey, query }",
-          "output": "{ projectKey, tasks, milestones, documents }",
-          "description": "按关键词查找当前计划任务、里程碑状态和相关文档，各返回最多四项。当前里程碑可作为补充选项，matched 表示关键词是否命中。",
-          "inputExample": "{ projectKey: \"019-superwork\", query: \"里程碑本机测试\" }",
-          "outputExample": "{ tasks: [{ id: \"deduplicate-milestone-local-tests\", status: \"completed\" }], milestones: [], documents: [] }"
         },
         {
           "name": "publish_project_release",
           "input": "{ projectKey }",
           "output": "{ tag, nextTag, commit, runId?, removedMilestones, removedTasks }",
           "description": "读取当前本地 Plan 的 Tag，在本机验收候选提交并推送 GitHub Tag。确认远端后保存下一小版本的本地计划，清理已归档的完成里程碑和任务。",
-          "inputExample": "{ projectKey: \"019-superwork\" }",
+          "inputExample": "{ projectKey: \"B01-Superwork\" }",
           "outputExample": "{ tag: \"alpha-2.10\", nextTag: \"alpha-2.11\", commit: \"…\", removedMilestones: 3, removedTasks: 8 }"
         },
         {
@@ -828,8 +748,64 @@
           "input": "{ projectKey, taskId }",
           "output": "{ taskId, status, runId, summary }",
           "description": "运行任务登记的测试范围；仅本次运行全部通过时才将任务设为 completed，并保存 Run ID。失败、待复核、未测试、无范围或执行异常都会阻止完成。",
-          "inputExample": "{ projectKey: \"019-superwork\", taskId: \"unify-test-execution\" }",
+          "inputExample": "{ projectKey: \"B01-Superwork\", taskId: \"unify-test-execution\" }",
           "outputExample": "{ taskId: \"unify-test-execution\", status: \"completed\", runId: \"...\", summary: { total: 3, passed: 3, failed: 0, review: 0, untested: 0 } }"
+        },
+        {
+          "name": "read_private_project_registry",
+          "input": "{}",
+          "output": "{ repository, branch, registry, blobSha, commitSha }",
+          "description": "读取私有 superwork-data/registry.json，返回项目仓库引用和 main 版本标识，不返回凭据或项目源码。",
+          "inputExample": "{}",
+          "outputExample": "{ repository: \"Zlh23/superwork-data\", branch: \"main\", registry: { schemaVersion: 1, projects: [] }, blobSha: \"…\", commitSha: \"…\" }"
+        },
+        {
+          "name": "write_private_project_registry",
+          "input": "{ expectedBlobSha, registry, message }",
+          "output": "{ ok, repository, branch, blobSha, commitSha }",
+          "description": "以 expectedBlobSha 检查并发版本后更新私有 registry.json。只允许登记项目 ID、名称、最多两层分组、GitHub 仓库、分支和 .Superwork 路径；不会保存认证信息。",
+          "inputExample": "{ expectedBlobSha: \"…\", registry: { schemaVersion: 1, projects: [] }, message: \"Update project registry\" }",
+          "outputExample": "{ ok: true, repository: \"Zlh23/superwork-data\", branch: \"main\", blobSha: \"…\", commitSha: \"…\" }"
+        },
+        {
+          "name": "query_tasks",
+          "input": "projectKey, taskId?, query?, milestoneId?, offset?, limit?, include?, evidenceOffset?, evidenceLimit?",
+          "output": "任务上下文或分页索引",
+          "description": "taskId、query、milestoneId 互斥。详情按需展开 documents、tests、evidence，证据按新到旧分页。",
+          "inputExample": "{\"projectKey\": \"B01-Superwork\", \"query\": \"MCP\"}",
+          "outputExample": "{tasks:[{id:\"mcp-23\",title:\"精简 MCP 为 23 项并迁移调用方\",status:\"in_progress\",milestones:[…]}],documents:[…],nextOffset:4}"
+        },
+        {
+          "name": "read_roadmap",
+          "input": "projectKey, milestoneId?, includeFull?",
+          "output": "版本与状态索引、里程碑正文或完整文档",
+          "description": "默认提供当前 Plan 索引，单项与全量互斥。",
+          "inputExample": "{\"projectKey\": \"B01-Superwork\", \"milestoneId\": \"use-orpc\"}",
+          "outputExample": "{id:\"use-orpc\",title:\"使用 oRPC\",status:\"current\",details:\"…\"}"
+        },
+        {
+          "name": "read_versions",
+          "input": "projectKey, tag?, currentTag?, beforeTag?, refresh?, offset?, limit?",
+          "output": "版本分页或历史计划",
+          "description": "tag 读指定计划，currentTag 查前一版本，beforeTag 向前翻页。refresh 刷新列表。",
+          "inputExample": "{\"projectKey\": \"B01-Superwork\", \"limit\": 1}",
+          "outputExample": "{versions:[…],nextOffset:1}"
+        },
+        {
+          "name": "update_roadmap",
+          "input": "projectKey, changes",
+          "output": "变更 ID、状态和诊断",
+          "description": "按稳定 ID 串行校验、原子写入。update_plan 修改版本字段，repair_document 仅单独修复无效文档。完成操作使用 complete_project_task 或 complete_project_milestone。",
+          "inputExample": "{\"projectKey\": \"B01-Superwork\", \"changes\": [{\"op\": \"update_plan\", \"fields\": {\"summary\": \"更新工具\"}}]}",
+          "outputExample": "{ok:true,changed:[{op:\"update_plan\",fields:[\"summary\"],entityIds:[]}]}"
+        },
+        {
+          "name": "query_diagnostics",
+          "input": "projectKey, after?, runId?, traceId?, detail?, limit?, environmentId?, sessionId?, eventId?, text?, kind?, level?, source?, from?, to?",
+          "output": "诊断事件和游标",
+          "description": "先以 after=now 获取游标，再按 nextCursor 增量查询日志和测试事件，检查 gap 与 sources。",
+          "inputExample": "{\"projectKey\": \"B01-Superwork\", \"after\": \"now\"}",
+          "outputExample": "{nextCursor:\"…\",events:[]}"
         }
       ],
       "scope": "external"
@@ -845,8 +821,8 @@
           "input": "{ projectKey: string }",
           "output": "Promise<absoluteProjectDirectoryPath>",
           "description": "解析项目目录 ID 并返回项目根目录，拒绝路径穿越和越界符号链接。",
-          "inputExample": "await resolveProjectDirectory(\"019-superwork\")",
-          "outputExample": "\"/home/zlh/projects/019-superwork\""
+          "inputExample": "await resolveProjectDirectory(\"B01-Superwork\")",
+          "outputExample": "\"/home/zlh/projects/B/B01-Superwork\""
         },
         {
           "name": "loadSuperworkProject",
@@ -854,22 +830,22 @@
           "output": "Promise<SuperworkProjectData>",
           "description": "读取并校验项目索引、Environment、Domain、Feature、Interface 与关系图，供测试目标索引校验。",
           "inputExample": "await loadSuperworkProject({ root: projectDirectory })",
-          "outputExample": "{ project: { id: \"019-superwork\" }, environments: [...], rootErrors: [], rootWarnings: [] }"
+          "outputExample": "{ project: { id: \"B01-Superwork\" }, environments: [...], rootErrors: [], rootWarnings: [] }"
         },
         {
           "name": "readProjectRoadmap",
           "input": "{ projectKey: string }",
           "output": "Promise<{ projectKey: string, path: \".Superwork/roadmap.json\", document: RoadmapDocument }>",
           "description": "读取并校验项目里程及当前 Plan；ProjectValidation 在测试运行目标解析、当前 Tag 范围校验时调用。",
-          "inputExample": "await readProjectRoadmap(\"019-superwork\")",
-          "outputExample": "{ projectKey: \"019-superwork\", path: \".Superwork/roadmap.json\", document: { launchPlans: { current: { tag: \"alpha-2.4\", tasks: [] } } } }"
+          "inputExample": "await readProjectRoadmap(\"B01-Superwork\")",
+          "outputExample": "{ projectKey: \"B01-Superwork\", path: \".Superwork/roadmap.json\", document: { launchPlans: { current: { tag: \"alpha-2.4\", tasks: [] } } } }"
         },
         {
           "name": "publishProjectRealtimeEvent",
           "input": "{ projectKey: string, areas: [\"tests\"] }",
           "output": "void",
           "description": "测试结果持久化后发布 tests 变更事件，通知工作台刷新测试摘要。",
-          "inputExample": "publishProjectRealtimeEvent(\"019-superwork\", [\"tests\"])",
+          "inputExample": "publishProjectRealtimeEvent(\"B01-Superwork\", [\"tests\"])",
           "outputExample": "undefined"
         }
       ]
@@ -877,8 +853,8 @@
     {
       "id": "frontend-backend-http-api",
       "title": "前后端 API",
-      "subtitle": "HTTP · 127.0.0.1:9666",
-      "descriptionMarkdown": "## 描述\nFrontend 通过本机 HTTP API 请求 Backend 的项目、源码、计划、测试状态与测试报告；ProjectTestView 通过测试查询路由读取报告。SSE 路由只推送项目变更通知。",
+      "subtitle": "oRPC · /api/rpc · MCP · SSE",
+      "descriptionMarkdown": "## 描述\nFrontend 查询统一通过 Backend oRPC router 和 `@orpc/client`，覆盖项目快照、源码、文档比较、Roadmap/版本、图布局缓存及测试状态/历史/报告详情。MCP 操作经 `/api/mcp` 执行，Backend 显式注册 23 个工具，新增 oRPC 路由不会进入 MCP。项目加载、源码、归档预览、文档比较、布局缓存及测试上报使用 oRPC，Agent 直接从工作区读取源码。项目与目录状态通知通过 oRPC `events.subscribe` 以 SSE 推送；订阅快照用于初始化，变更事件触发对应区域回读。Frontend 仅负责人工查看和核验，不自行执行项目业务操作。",
       "parsedContract": {
         "input": "",
         "output": "",
@@ -895,91 +871,107 @@
       "operations": [
         {
           "name": "listProjects",
-          "input": "GET /api/projects",
-          "output": "{ projects: ProjectSummary[] }",
-          "description": "列出工作区可见的项目。",
-          "inputExample": "GET /api/projects",
-          "outputExample": "{ \"projects\": [{ \"id\": \"019-superwork\", \"name\": \"019 Superwork\" }] }"
+          "input": "projects.list({})",
+          "output": "{ projects: Array<{ id: string, name: string, folders: string[] }>, root: string }",
+          "description": "只返回根项目和一级文件夹中的项目。folders 最多包含一个文件夹名，根项目为 []。调用方以 id 加载项目，不从显示名称构造键。",
+          "inputExample": "projects.list({})",
+          "outputExample": "{\"projects\":[{\"id\":\"B01-Superwork\",\"name\":\"B01 Superwork\",\"folders\":[\"B\"]}],\"root\":\"/home/zlh/projects\"}"
         },
         {
           "name": "readWorkspace",
-          "input": "GET /api/project?name={projectKey}",
+          "input": "project.read({ name })",
           "output": "ProjectSnapshot",
           "description": "读取选中项目的文档快照与源码清单。",
-          "inputExample": "GET /api/project?name=019-superwork",
-          "outputExample": "{ \"project\": { \"id\": \"019-superwork\" }, \"environments\": [...] }"
+          "inputExample": "project.read({ name: \"B01-Superwork\" })",
+          "outputExample": "{ \"project\": { \"id\": \"B01-Superwork\" }, \"environments\": [] }"
         },
         {
           "name": "readSource",
-          "input": "GET /api/project/source?name={projectKey}&path={path}",
+          "input": "project.source({ name, path })",
           "output": "{ path: string, content: string }",
-          "description": "按已选择的路径读取单个源码文件正文。",
-          "inputExample": "GET /api/project/source?name=019-superwork&path=Backend/src/server.ts",
+          "description": "按已选择路径读取单个源码文件正文。",
+          "inputExample": "project.source({ name: \"B01-Superwork\", path: \"Backend/src/server.ts\" })",
           "outputExample": "{ \"path\": \"Backend/src/server.ts\", \"content\": \"import ...\" }"
         },
         {
           "name": "watchProjectEvents",
-          "input": "GET /api/project/events?name={projectKey} (text/event-stream)",
-          "output": "ProjectEvent stream",
-          "description": "订阅项目、文档或测试数据发生变化的通知。",
-          "inputExample": "GET /api/project/events?name=019-superwork",
-          "outputExample": "event: projects\\ndata: {\"revision\":18}\\n\\nevent: tests\\ndata: {\"revision\":7}"
+          "input": "events.subscribe({ project })",
+          "output": "ProjectEvent stream over SSE",
+          "description": "订阅目录或项目文档、Roadmap、测试数据变更通知。",
+          "inputExample": "events.subscribe({ project: \"B01-Superwork\" })",
+          "outputExample": "{ \"type\": \"snapshot\", \"project\": \"B01-Superwork\", \"revision\": 1, \"areas\": [\"workspace\", \"roadmap\", \"tests\"] }"
         },
         {
-          "name": "readRoadmapOrLaunchPlan",
-          "input": "GET /api/roadmap?projectKey={projectKey}[&tag={tag}]",
-          "output": "Roadmap and selected Launch Plan",
-          "description": "读取本地 Roadmap/当前 Plan，或指定 Tag 的版本计划。",
-          "inputExample": "GET /api/roadmap?projectKey=019-superwork&tag=alpha-2.3",
-          "outputExample": "{ \"roadmap\": { \"milestones\": [] }, \"launchPlan\": { \"summary\": \"拆分 Backend 运行环境\", \"tasks\": [] } }"
+          "name": "readRoadmap",
+          "input": "roadmap.read({ projectKey, includeFull? })",
+          "output": "Roadmap summary or complete document",
+          "description": "读取项目 Roadmap 摘要或完整当前计划。",
+          "inputExample": "roadmap.read({ projectKey: \"B01-Superwork\", includeFull: true })",
+          "outputExample": "{ \"document\": { \"roadmap\": { \"milestones\": [] }, \"launchPlans\": { \"current\": { \"tasks\": [] } } } }"
+        },
+        {
+          "name": "readLaunchVersionOptions",
+          "input": "roadmap.versions({ projectKey, currentTag? | beforeTag? | tag? | refresh? })",
+          "output": "Launch version options or selected version plan",
+          "description": "读取已缓存 Tag 概览、上一个版本、更早版本或指定版本计划。",
+          "inputExample": "roadmap.versions({ projectKey: \"B01-Superwork\" })",
+          "outputExample": "{ \"versions\": [{ \"tag\": \"alpha-2.3\", \"summary\": \"拆分运行环境\" }] }"
         },
         {
           "name": "readTestRuns",
-          "input": "GET /api/test-runs?projectKey={projectKey}&limit={limit}",
+          "input": "testRuns.list({ projectKey, limit? })",
           "output": "{ runs: TestRunSummary[] }",
           "description": "读取项目测试运行历史列表。",
-          "inputExample": "GET /api/test-runs?projectKey=019-superwork&limit=20",
+          "inputExample": "testRuns.list({ projectKey: \"B01-Superwork\", limit: 20 })",
           "outputExample": "{ \"runs\": [] }"
         },
         {
           "name": "readCurrentTestStatus",
-          "input": "GET /api/test-runs/current?projectKey={projectKey}",
+          "input": "testRuns.current({ projectKey })",
           "output": "CurrentTestStatus",
           "description": "读取最新测试状态和按层级汇总。",
-          "inputExample": "GET /api/test-runs/current?projectKey=019-superwork",
-          "outputExample": "{ \"projectKey\": \"019-superwork\", \"state\": \"untested\", \"summary\": { \"total\": 0, \"passed\": 0, \"failed\": 0, \"untested\": 0 }, \"cases\": [] }"
+          "inputExample": "testRuns.current({ projectKey: \"B01-Superwork\" })",
+          "outputExample": "{ \"projectKey\": \"B01-Superwork\", \"state\": \"untested\", \"summary\": { \"total\": 0, \"passed\": 0, \"failed\": 0, \"untested\": 0 }, \"cases\": [] }"
         },
         {
           "name": "readTestRun",
-          "input": "GET /api/test-runs/{runId}?projectKey={projectKey}&limit={limit}&offset={offset}",
-          "output": "{ runId: string, cases: TestCaseResult[] }",
-          "description": "分页读取某次项目测试运行的结果。",
-          "inputExample": "GET /api/test-runs/740d8a5b-3a63-4675-94f3-b217caac9f41?projectKey=019-superwork&limit=100&offset=0",
-          "outputExample": "{ \"runId\": \"740d8a5b-3a63-4675-94f3-b217caac9f41\", \"cases\": [] }"
-        },
-        {
-          "name": "readLaunchVersionOptions",
-          "input": "GET /api/roadmap?projectKey={projectKey}&versions=1 | &previous=1&currentTag={tag} | &earlier=1&beforeTag={tag}",
-          "output": "Launch version options",
-          "description": "读取已缓存的 GitHub Tag 概览；需要显式刷新时传 refresh=1，并支持只读上一个版本或更早版本列表。",
-          "inputExample": "GET /api/roadmap?projectKey=019-superwork&versions=1",
-          "outputExample": "{ \"versions\": [{ \"tag\": \"alpha-2.3\", \"summary\": \"拆分运行环境\" }] }"
+          "input": "testRuns.read({ projectKey, runId })",
+          "output": "TestRunReport",
+          "description": "读取指定项目测试运行的详细报告。",
+          "inputExample": "testRuns.read({ projectKey: \"B01-Superwork\", runId: \"run-id\" })",
+          "outputExample": "{ \"runId\": \"run-id\", \"cases\": [] }"
         },
         {
           "name": "readDocumentComparison",
-          "input": "GET /api/project/document-comparison?projectKey={projectKey}[&tag={tag}]",
-          "output": "Previous project document snapshot",
+          "input": "project.documentComparison({ projectKey, tag? })",
+          "output": "{ previous: ProjectDocumentSnapshot }",
           "description": "读取当前版本或所选历史 Tag 的上一版本文档快照。",
-          "inputExample": "GET /api/project/document-comparison?projectKey=019-superwork&tag=alpha-2.3",
+          "inputExample": "project.documentComparison({ projectKey: \"B01-Superwork\", tag: \"alpha-2.3\" })",
           "outputExample": "{ \"previous\": { \"project\": {}, \"environments\": [] } }"
         },
         {
+          "name": "readLayoutCache",
+          "input": "project.layoutCache({ projectKey, scope, cacheKey, snapshotKey })",
+          "output": "{ snapshot, status }",
+          "description": "读取 Backend 生成并持久化的图布局快照与优化状态。",
+          "inputExample": "project.layoutCache({ projectKey: \"B01-Superwork\", scope: \"project\", cacheKey: \"...\", snapshotKey: \"...\" })",
+          "outputExample": "{ \"snapshot\": null, \"status\": { \"status\": \"queued\" } }"
+        },
+        {
           "name": "receiveTestRunReport",
-          "input": "POST /api/test-runs",
+          "input": "report: TestRunReport",
           "output": "Test run ingestion result",
-          "description": "接收被测项目测试包提交的结构化测试报告。",
-          "inputExample": "POST /api/test-runs { \"projectKey\": \"test-snake\", \"runId\": \"run-id\", \"cases\": [] }",
+          "description": "接收测试运行器提交的结构化测试报告。",
+          "inputExample": "testRuns.ingest(report)",
           "outputExample": "{ \"runId\": \"run-id\", \"stored\": true }"
+        },
+        {
+          "name": "archivePreview",
+          "input": "projectKey",
+          "output": "{ branch: string; head: string; changes: Array<{ status: string; path: string; previousPath?: string }> }",
+          "description": "只读列出项目 Git 根目录当前分支、HEAD 与暂存/未暂存文件变更。仅接受项目本身为 Git 根目录；空仓库 head 为空字符串。",
+          "inputExample": "project.archivePreview({ projectKey: \"B01-Superwork\" })",
+          "outputExample": "{ \"branch\": \"main\", \"head\": \"abc123\", \"changes\": [{ \"status\": \" M\", \"path\": \".Superwork/roadmap.json\" }] }"
         }
       ],
       "scope": "external"
@@ -988,14 +980,14 @@
       "id": "complete-project-milestone",
       "title": "里程碑收尾",
       "subtitle": "complete_project_milestone",
-      "descriptionMarkdown": "## 描述\n合并关联任务的 Domain 测试，在本机运行一次。相同命令只执行一次。验收通过后将结论和 Run ID 写入关联任务，以里程碑全名创建普通提交并推送核对。\n\n## 输入\n项目 ID 和里程碑稳定 ID。\n\n## 输出\n里程碑状态、Run ID、合并测试报告摘要、提交 SHA 和分支。\n\n## 输入示例\n```json\n{ \"projectKey\": \"019-superwork\", \"milestoneId\": \"release-history\" }\n```\n\n## 输出示例\n```json\n{ \"status\": \"completed\", \"runId\": \"b2eb9148-efaa-4ef1-9624-7c4518fc1415\", \"commit\": \"…\", \"branch\": \"main\" }\n```",
+      "descriptionMarkdown": "## 描述\n合并关联任务的 Domain 测试，在本机运行一次。相同命令只执行一次。验收通过后将结论和 Run ID 写入关联任务，以里程碑全名创建普通提交并推送核对。\n\n## 输入\n项目 ID 和里程碑稳定 ID。\n\n## 输出\n里程碑状态、Run ID、合并测试报告摘要、提交 SHA 和分支。\n\n## 输入示例\n```json\n{ \"projectKey\": \"B01-Superwork\", \"milestoneId\": \"release-history\" }\n```\n\n## 输出示例\n```json\n{ \"status\": \"completed\", \"runId\": \"b2eb9148-efaa-4ef1-9624-7c4518fc1415\", \"commit\": \"…\", \"branch\": \"main\" }\n```",
       "operations": [
         {
           "name": "complete_project_milestone",
           "input": "{ projectKey, milestoneId }",
           "output": "{ milestoneId, status, runId, summary, commit, branch }",
           "description": "合并关联任务的 Domain 测试，在本机运行一次。相同命令只执行一次。验收通过后将结论和 Run ID 写入关联任务，以里程碑全名创建普通提交并推送核对。",
-          "inputExample": "{ projectKey: \"019-superwork\", milestoneId: \"milestone-id\" }",
+          "inputExample": "{ projectKey: \"B01-Superwork\", milestoneId: \"milestone-id\" }",
           "outputExample": "{ status: \"completed\", runId: \"b2eb9148-efaa-4ef1-9624-7c4518fc1415\", summary: { total: 8, passed: 8, failed: 0, untested: 0 }, commit: \"…\", branch: \"main\" }"
         }
       ]

@@ -21,7 +21,7 @@ function preview(value: string, size = 600) {
   return { text: value.slice(0, size), truncated: value.length > size };
 }
 
-export async function readTaskContext(projectKey: string, taskId: string, include: readonly ("documents" | "tests" | "evidence")[] = []) {
+export async function readTaskContext(projectKey: string, taskId: string, include: readonly ("documents" | "tests" | "evidence")[] = [], evidenceOffset = 0, evidenceLimit = 3) {
   const { document } = await readProjectRoadmap(projectKey, { localOnly: true });
   const plan = document.launchPlans.current;
   const record = plan.tasks.find(t => t.id === taskId);
@@ -48,8 +48,9 @@ export async function readTaskContext(projectKey: string, taskId: string, includ
     ...base,
     ...(documents && { documents }),
     ...(tests && { currentTests, selectedTests: tests.map(({ id, title, owner, judge }) => ({ id, title, owner, judge })) }),
-    ...(include.includes("evidence") && { historicalEvidence: { total: acceptanceEvidence.length, offset: Math.max(0, acceptanceEvidence.length - 3),
-      items: acceptanceEvidence.slice(-3).map(value => preview(value)) } }),
+    ...(include.includes("evidence") && { historicalEvidence: { total: acceptanceEvidence.length, offset: evidenceOffset,
+      nextOffset: evidenceOffset + evidenceLimit < acceptanceEvidence.length ? evidenceOffset + evidenceLimit : null,
+      items: [...acceptanceEvidence].reverse().slice(evidenceOffset, evidenceOffset + evidenceLimit) } }),
   };
 }
 

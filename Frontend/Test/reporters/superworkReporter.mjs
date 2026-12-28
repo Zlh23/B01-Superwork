@@ -129,7 +129,7 @@ export default async function* superworkReporter(source) {
   const report = {
     schemaVersion: 5,
     runId: process.env.SUPERWORK_TEST_RUN_ID || randomUUID(),
-    projectKey: process.env.SUPERWORK_PROJECT_KEY || "019-superwork",
+    projectKey: process.env.SUPERWORK_PROJECT_KEY || "B01-Superwork",
     scope: JSON.parse(process.env.SUPERWORK_TEST_SCOPE || '{"kind":"project"}'),
     commit: process.env.SUPERWORK_TEST_COMMIT || "",
     startedAt,

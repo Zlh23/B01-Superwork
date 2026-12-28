@@ -32,7 +32,7 @@ function deferred() {
   return { promise, resolve, reject };
 }
 
-const projectsRoot = path.resolve(process.cwd(), "../..");
+const projectsRoot = path.resolve(process.cwd(), "../../..");
 
 async function copySnakeUnderCatalog() {
   const catalog = await mkdtemp(path.join(os.tmpdir(), "superwork-catalog-"));
@@ -44,8 +44,8 @@ async function copySnakeUnderCatalog() {
 
 async function copySuperworkUnderCatalog() {
   const catalog = await mkdtemp(path.join(os.tmpdir(), "superwork-relations-"));
-  const projectKey = "019-superwork";
-  const root = path.join(catalog, projectKey);
+  const projectKey = "B01-Superwork";
+  const root = path.join(catalog, "B", projectKey);
   const projectRoot = path.resolve(process.cwd(), "..");
   const ignored = new Set(["node_modules", ".next", "test-results", ".git"]);
   await Promise.all([".Superwork", "Frontend", "Backend", "Agent"].map(item =>
@@ -226,10 +226,10 @@ test("批量更新原子提交，并发写入不会互相覆盖", async t => {
   assert.equal(/win/.test(finalText) && /lose/.test(finalText), false);
 });
 
-test("019 Superwork Frontend 文档可加载且 Environment 名为 Frontend", async t => {
+test("B01 Superwork Frontend 文档可加载且 Environment 名为 Frontend", async t => {
   withProjectsRoot(t, projectsRoot);
-  const snapshot = await loadSuperworkProject({ projectName: "019-superwork" });
-  assert.equal(snapshot.project.name, "019 Superwork");
+  const snapshot = await loadSuperworkProject({ projectName: "B01-Superwork" });
+  assert.equal(snapshot.project.name, "B01 Superwork");
   const frontend = snapshot.environments.find(environment => environment.id === "frontend");
   assert.equal(frontend?.name, "Frontend");
   assert.ok(frontend?.domains.some(domain => domain.name === "ProjectExplorer"));
@@ -272,20 +272,35 @@ test("MCP 文档补丁可创建 Environment、迁移 Domain 并移除空 Environ
 
 test("项目地图默认省略全局关系图，且可按 Environment 或 Domain 收窄", async t => {
   withProjectsRoot(t, projectsRoot);
-  const project = await readProjectMap("019-superwork");
+  const project = await readProjectMap("B01-Superwork");
   assert.equal("graph" in project, false);
   assert.equal(project.environments.length, 3);
   assert.ok(Array.isArray(project.environments[0].domains[0].features));
   assert.equal("testCatalog" in project, false);
 
-  const environment = await readProjectMap("019-superwork", { scope: { kind: "environment", id: "backend" } });
+  const environment = await readProjectMap("B01-Superwork", { scope: { kind: "environment", id: "backend" } });
   assert.deepEqual(environment.environments.map(item => item.id), ["backend"]);
 
-  const domain = await readProjectMap("019-superwork", { scope: { kind: "domain", id: "project-data" }, includeGraph: true });
+  const domain = await readProjectMap("B01-Superwork", { scope: { kind: "domain", id: "project-data" }, includeGraph: true });
   assert.deepEqual(domain.environments.map(item => ({ id: item.id, domains: item.domains.map(domainItem => domainItem.id) })), [
     { id: "backend", domains: ["project-data"] },
   ]);
   assert.ok(domain.graph.interfaces.length > 0);
+});
+
+test("项目地图公开显式 Environment 和 Domain 源码目录", async t => {
+  const { catalog, projectKey } = await copySnakeUnderCatalog();
+  t.after(() => rm(catalog, { recursive: true, force: true }));
+  withProjectsRoot(t, catalog);
+  const updated = await applyProjectPatch(projectKey, [
+    { op: "set_field", target: { kind: "environment", id: "frontend" }, field: "sourceDirectory", value: "Frontend" },
+    { op: "set_field", target: { kind: "domain", id: "snake-game-ui" }, field: "sourceDirectory", value: "Frontend/src/SnakeGameUI" },
+  ]);
+  assert.ok(!updated.diagnostics.errors.some(message => message.includes("sourceDirectory")));
+  assert.ok(!updated.diagnostics.warnings.some(message => message.includes("Frontend") || message.includes("SnakeGameUI")));
+  const map = await readProjectMap(projectKey, { scope: { kind: "domain", id: "snake-game-ui" } });
+  assert.equal(map.environments[0].sourceDirectory, "Frontend");
+  assert.equal(map.environments[0].domains[0].sourceDirectory, "Frontend/src/SnakeGameUI");
 });
 
 test("单项数组补丁只更新选中的 Interface operation", async t => {
@@ -556,4 +571,80 @@ test("项目初始化和文档补丁可在没有 AGENTS.md 的目录中完成", 
   assert.equal(updatedProject.purposeMarkdown, "Updated model.");
   assert.deepEqual(updatedProject.workflows, [{ id: "start-here", title: "Quick start", descriptionMarkdown: "Connect the local workbench." }]);
   await assert.rejects(readFile(path.join(root, "AGENTS.md")), { code: "ENOENT" });
+});
+
+test("项目文档补丁接受 I 系列编号并发现两层项目目录", async t => {
+  const catalog = await mkdtemp(path.join(os.tmpdir(), "superwork-i-series-"));
+  t.after(() => rm(catalog, { recursive: true, force: true }));
+  withProjectsRoot(t, catalog);
+  const projectKey = "I01-USB-IP-Linker";
+  const root = path.join(catalog, "I", projectKey);
+  await createTestSnakeProject(root);
+  const serviceDomainPath = path.join(root, ".Superwork/domains/snake-game-service.json");
+  const serviceDomain = JSON.parse(await readFile(serviceDomainPath, "utf8"));
+  serviceDomain.interfaces[0].title = "Snake API";
+  await writeFile(serviceDomainPath, `${JSON.stringify(serviceDomain, null, 2)}\n`);
+
+  const patch = await applyProjectPatch(projectKey, [
+    { op: "set_field", target: { kind: "project", id: "project" }, field: "id", value: "I01-USB-IP-Linker" },
+    { op: "set_field", target: { kind: "project", id: "project" }, field: "name", value: "I01 USB/IP Linker" },
+  ]);
+  assert.deepEqual(patch.diagnostics.errors, []);
+  const map = await readProjectMap(projectKey, { includeDiagnostics: true });
+  assert.equal(map.project.id, "I01-USB-IP-Linker");
+  assert.equal(map.project.name, "I01 USB/IP Linker");
+  assert.deepEqual(map.diagnostics.errors, []);
+});
+
+test("只发现两层目录，项目内停止，隔离同名项目和链接", async t => {
+  const { listLocalProjects, resolveProjectDirectory } = await import("../../../Backend/src/ProjectData/localWorkspaceData.ts");
+  const root = await mkdtemp(path.join(os.tmpdir(), "superwork-groups-"));
+  t.after(() => rm(root, { recursive: true, force: true }));
+  for (const name of ["004-sample", "B/B01-Superwork", "B/other", "B/other/inside", "研发 组/deep", "研发 组/子组/third", "A/demo", "B/demo", ".hidden/h", "node_modules/n"]) {
+    const metadata = path.join(root, name, ".Superwork");
+    await mkdir(metadata, { recursive: true });
+    await writeFile(path.join(metadata, "project.json"), JSON.stringify({ name }));
+  }
+  await symlink(root, path.join(root, "B/loop"), "dir");
+  await mkdir(path.join(root, "linked"));
+  await symlink(path.join(root, "004-sample/.Superwork"), path.join(root, "linked/.Superwork"), "dir");
+  const projects = await listLocalProjects(root);
+  assert.deepEqual(projects.map(item => item.id).sort(), ["004-sample", "A/demo", "B/demo", "B01-Superwork", "deep", "other"]);
+  assert.deepEqual(projects.find(p => p.id === "deep").folders, ["研发 组"]);
+  for (const item of projects) assert.equal(await resolveProjectDirectory(item.id, root), path.join(root, item.name));
+  await mkdir(path.join(root, "uninitialized"));
+  assert.equal(await resolveProjectDirectory("uninitialized", root), path.join(root, "uninitialized"));
+  for (const id of ["A", "B", "../004-sample", "B/B01-Superwork", "demo", "linked", "inside", "third", "研发 组/子组/third", "A/../B/demo"]) {
+    await assert.rejects(resolveProjectDirectory(id, root));
+  }
+});
+
+test("目录监听跟随第二层项目创建、文件夹改名和删除", async t => {
+  const { createProjectsCatalogWatcher, listLocalProjects } = await import("../../../Backend/src/ProjectData/localWorkspaceData.ts");
+  const root = await mkdtemp(path.join(os.tmpdir(), "superwork-watch-"));
+  const group = path.join(root, "客户端");
+  await mkdir(group, { recursive: true });
+  let changes = 0;
+  let ready;
+  const started = new Promise(resolve => { ready = resolve; });
+  const close = createProjectsCatalogWatcher(() => { changes++; }, root, ready);
+  t.after(async () => { close(); await rm(root, { recursive: true, force: true }); });
+  await started;
+  async function afterChange(action) {
+    const before = changes;
+    await action();
+    for (let i = 0; i < 100 && changes === before; i++) await new Promise(resolve => setTimeout(resolve, 25));
+    assert.ok(changes > before);
+    return listLocalProjects(root);
+  }
+  const created = await afterChange(async () => {
+    const meta = path.join(group, "demo", ".Superwork");
+    await mkdir(meta, { recursive: true });
+    await writeFile(path.join(meta, "project.json"), JSON.stringify({ name: "Demo" }));
+  });
+  assert.deepEqual(created[0].folders, ["客户端"]);
+  const moved = path.join(root, "新组");
+  const renamed = await afterChange(() => fsRename(group, moved));
+  assert.deepEqual(renamed[0].folders, ["新组"]);
+  assert.deepEqual(await afterChange(() => rm(moved, { recursive: true })), []);
 });

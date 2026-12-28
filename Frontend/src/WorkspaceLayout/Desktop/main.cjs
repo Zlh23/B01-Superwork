@@ -11,11 +11,11 @@ const uiUrl = parsedUiUrl.toString();
 const uiOrigin = parsedUiUrl.origin;
 const windowWidth = 960;
 const windowHeight = 720;
-const windowTitle = "019 Superwork";
+const windowTitle = "B01 Superwork";
 let workbenchWindow;
 let loadRetryCount = 0;
 
-app.setName("019 Superwork");
+app.setName("B01 Superwork");
 
 // Enable Chromium automation only when explicitly requested. Keep it on loopback;
 // a default open DevTools port would let any local process control this window.
