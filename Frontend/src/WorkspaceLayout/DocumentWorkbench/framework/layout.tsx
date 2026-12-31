@@ -1,0 +1,37 @@
+import type { Metadata } from "next";
+import { Geist, Geist_Mono } from "next/font/google";
+import "../layout.css";
+import "../../../ProjectExplorer/ProjectBrowser/documents.css";
+import { GlobalHoverWindow } from "../components/GlobalHoverWindow";
+
+const geistSans = Geist({
+  variable: "--font-geist-sans",
+  subsets: ["latin"],
+});
+
+const geistMono = Geist_Mono({
+  variable: "--font-geist-mono",
+  subsets: ["latin"],
+});
+
+export const metadata: Metadata = {
+  title: "B01 Superwork",
+  description: "B01 Superwork 项目工作区",
+};
+
+export default function RootLayout({
+  children,
+}: Readonly<{
+  children: React.ReactNode;
+}>) {
+  return (
+    <html lang="zh-CN" className="h-full overflow-hidden" suppressHydrationWarning>
+      <body
+        className={`${geistSans.variable} ${geistMono.variable} h-full overflow-hidden antialiased`}
+      >
+        <GlobalHoverWindow />
+        {children}
+      </body>
+    </html>
+  );
+}

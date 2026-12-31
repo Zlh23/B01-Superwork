@@ -1,4 +1,4 @@
-import { readProjectSource } from "../../../../ProjectData/localWorkspaceData";
+import { readProjectSource } from "../../../../ProjectData/ProjectStorage/localWorkspaceData";
 
 export const dynamic = "force-dynamic";
 

@@ -2,8 +2,8 @@ import assert from "node:assert/strict";
 import React from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { JSDOM } from "jsdom";
-import { DomainPanel } from "../../../../Frontend/src/ProjectExplorer/components/EnvironmentPanel.tsx";
-import { WorkspaceLayoutProvider } from "../../../../Frontend/src/WorkspaceLayout/workspace/WorkspaceLayout.tsx";
+import { DomainPanel } from "../../../src/ProjectExplorer/ProjectBrowser/components/EnvironmentPanel.tsx";
+import { WorkspaceLayoutProvider } from "../../../src/WorkspaceLayout/DocumentWorkbench/workspace/WorkspaceLayout.tsx";
 import { superworkTest } from "../../testKit.mjs";
 
 function projectExplorerTest(title, fn) {
@@ -29,7 +29,7 @@ const environment = {
     ],
     interfaces: [
       { id: "shared", title: "Interface A", subtitle: "interfaceA", descriptionMarkdown: "", scope: "internal" },
-      { id: "interface-b", title: "Interface B", subtitle: "interfaceB", descriptionMarkdown: "", scope: "internal" },
+      { id: "function-b", title: "Interface B", subtitle: "interfaceB", descriptionMarkdown: "", scope: "internal" },
     ],
   }],
 };
@@ -37,14 +37,20 @@ const environment = {
 const projectGraph = {
   environments: [{ id: "core", name: "Core" }], externalEnvironments: [],
   domains: [{ id: "sample-domain", environmentId: "core", name: "Sample", accent: "#28a9a0" }],
+  components: [{ id: "sample-component", domainId: "sample-domain", title: "Sample Component" }],
   interfaces: [], callbackRelations: [], communications: [], domainRelations: [],
 };
+const domainDocument = environment.domains[0];
+domainDocument.components = [{
+  id: "sample-component", domainId: "sample-domain", title: "Sample Component", intro: "Sample component.",
+  sourceInventory: [], data: domainDocument.data, features: domainDocument.features, functions: domainDocument.interfaces,
+}];
 
-function renderDomainPanel(selectedEntity, openFeatures = [selectedEntity.featureId], interfaceId = "") {
+function renderDomainPanel(selectedEntity, openFeatures = [selectedEntity.featureId], functionId = "") {
   const props = {
     projectGraph,
     environments: [environment],
-    view: { activeName: "Core", sectionId: "Sample", interfaceId },
+    view: { activeName: "Core", sectionId: "Sample", functionId },
     openFeatures,
     selectedEntity,
     onDocsFocus: () => {},
@@ -52,7 +58,7 @@ function renderDomainPanel(selectedEntity, openFeatures = [selectedEntity.featur
   const markup = renderToStaticMarkup(React.createElement(WorkspaceLayoutProvider, null,
     React.createElement(React.Fragment, null,
       React.createElement(DomainPanel, props),
-      React.createElement(DomainPanel, { ...props, part: "interfaces" }),
+      React.createElement(DomainPanel, { ...props, part: "componentEntities" }),
     ),
   ));
   return new JSDOM(`<main>${markup}</main>`).window.document;
@@ -66,7 +72,7 @@ projectExplorerTest("选中 Feature 只淡化同类其他项，Data 和 Interfac
   const document = renderDomainPanel({ domainId: "sample-domain", entityType: "Feature", featureId: "shared" });
   const [featureA, featureB] = cards(document, "features");
   const [dataA, dataB] = cards(document, "data");
-  const interfaces = [...document.querySelectorAll(".interface-feature-pane .feature-card")];
+  const interfaces = [...document.querySelectorAll(".component-summary .feature-card")];
 
   assert.equal(featureA.getAttribute("data-selected"), "true");
   assert.equal(featureA.hasAttribute("data-focus-muted"), false);
@@ -80,7 +86,7 @@ projectExplorerTest("选中 Data 只淡化同类其他项，Feature 和 Interfac
   const document = renderDomainPanel({ domainId: "sample-domain", entityType: "Data", featureId: "shared" });
   const [dataA, dataB] = cards(document, "data");
   const features = cards(document, "features");
-  const interfaces = [...document.querySelectorAll(".interface-feature-pane .feature-card")];
+  const interfaces = [...document.querySelectorAll(".component-summary .feature-card")];
 
   assert.equal(dataA.getAttribute("data-selected"), "true");
   assert.equal(dataA.hasAttribute("data-focus-muted"), false);
@@ -94,7 +100,7 @@ projectExplorerTest("选中 Interface 不会误选或淡化同 ID 的 Data 与 F
   const document = renderDomainPanel({ domainId: "sample-domain", entityType: "Interface", featureId: "shared" }, ["shared"], "shared");
   const data = cards(document, "data");
   const features = cards(document, "features");
-  const interfaces = [...document.querySelectorAll(".interface-feature-pane .feature-card")];
+  const interfaces = [...document.querySelectorAll(".component-summary .feature-card")];
 
   assert.deepEqual([...data, ...features].map(card => card.getAttribute("data-selected")), ["false", "false", "false", "false"]);
   assert.deepEqual([...data, ...features].map(card => card.hasAttribute("data-focus-muted")), [false, false, false, false]);
@@ -106,7 +112,7 @@ projectExplorerTest("URL 焦点 ID 同时命中多个类别时不跨类误选", 
   const allCards = [
     ...cards(document, "data"),
     ...cards(document, "features"),
-    ...document.querySelectorAll(".interface-feature-pane .feature-card"),
+    ...document.querySelectorAll(".component-summary .feature-card"),
   ];
 
   assert.deepEqual(allCards.map(card => card.getAttribute("data-selected")), ["false", "false", "false", "false", "false", "false"]);

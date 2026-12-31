@@ -4,12 +4,12 @@ import React, {act, useState} from 'react';
 import {renderToStaticMarkup} from 'react-dom/server';
 import {createRoot} from 'react-dom/client';
 import {JSDOM} from 'jsdom';
-import {DocumentWorkbench} from '../../../Frontend/src/WorkspaceLayout/components/DocumentWorkbench.tsx';
+import {DocumentWorkbench} from '../../src/WorkspaceLayout/DocumentWorkbench/components/DocumentWorkbench.tsx';
 import {ResizeDivider} from '../../../Frontend/src/shared/ResizeDivider.tsx';
-import {InterfaceFeaturePane} from '../../../Frontend/src/ProjectExplorer/components/InterfaceFeaturePane.tsx';
-import {readPersistedLayout,writePersistedLayout} from '../../../Frontend/src/WorkspaceLayout/layoutSettings.ts';
+import {InterfaceFeaturePane} from '../../src/ProjectExplorer/ProjectBrowser/components/InterfaceFeaturePane.tsx';
+import {readPersistedLayout,writePersistedLayout} from '../../src/WorkspaceLayout/DocumentWorkbench/layoutSettings.ts';
 import {findSplitDefinition,WORKBENCH_LAYOUT_TREE} from '../../../Frontend/src/shared/workbenchLayoutTree.ts';
-import {WorkspaceLayoutProvider} from '../../../Frontend/src/WorkspaceLayout/workspace/WorkspaceLayout.tsx';
+import {WorkspaceLayoutProvider} from '../../src/WorkspaceLayout/DocumentWorkbench/workspace/WorkspaceLayout.tsx';
 const projectSnapshot={project:{id:'sample',name:'sample',purposeMarkdown:'A sample workbench.',startupInstructionsMarkdown:'npm run dev',projectGraph:{environments:[],externalEnvironments:[],domains:[],interfaces:[],callbackRelations:[],communications:[],domainRelations:[]}},environments:[],rootErrors:[],rootWarnings:[]};;
 test('工作台分别呈现源码与问题面板等内容分区',async t=>{
  const dom=new JSDOM('<div id="root"></div>',{url:'http://localhost/'});
@@ -25,7 +25,7 @@ test('工作台分别呈现源码与问题面板等内容分区',async t=>{
  assert.ok(document.querySelector('.workbench-global-toolbar-row'));
  assert.equal(document.querySelector('.workbench-left > .workbench-toolbar'),null);
  assert.doesNotMatch(html,/STAGES|Annotations|项目检查/);
- assert.equal((html.match(/role="separator"/g)||[]).length,2);
+ assert.equal((html.match(/role="separator"/g)||[]).length,3);
  assert.doesNotMatch(html,/workbench-right-tab-(?:roadmap|reader)|aria-label="右侧工作区"/);
 });;
 test('project stream reconnect automatically retries a failed project snapshot',async t=>{
@@ -74,12 +74,12 @@ test('layout split defaults are defined by the shared workbench tree',()=>{
  assert.deepEqual(findSplitDefinition('projectReader').sizes,[1]);
  assert.equal(findSplitDefinition('environmentContent'),undefined);
  assert.equal(findSplitDefinition('roadmapReaderSections'),undefined);
- assert.deepEqual(findSplitDefinition('domainFeatureContent').sizes,[.24,.76]);
+ assert.deepEqual(findSplitDefinition('domainFeatureContent').sizes,[.82,.18]);
  assert.deepEqual(findSplitDefinition('domainDataFeature').sizes,[.42,.58]);
  assert.equal(findSplitDefinition('aspectInterfaceContent'),undefined);
 });
 
-test('Interface entries render as selectable Feature cards without inline detail',()=>{
+test('Function entries render as selectable Feature cards without inline detail',()=>{
  const html=renderToStaticMarkup(React.createElement(WorkspaceLayoutProvider,null,React.createElement(InterfaceFeaturePane,{
   entities:[{id:'read-project',title:'读取项目',subtitle:'GET /api/project',descriptionMarkdown:'读取项目。\n\n### 输入\n- name: string\n\n### 输出\nProjectSnapshot',scope:'internal'}],
   openFeatures:['read-project'],
@@ -133,8 +133,8 @@ test('saved workbench ratios restore within the supported numeric range',t=>{
 });
 
 test("里程碑卡片呈现说明和所属任务，任务详情独立渲染", async () => {
-  const { MilestoneTaskView, CurrentVersionTaskDetail } = await import("../../../Frontend/src/WorkspaceLayout/components/LaunchPlanTaskView.tsx");
-  const { groupMilestoneTasks } = await import("../../../Frontend/src/WorkspaceLayout/workspace/milestoneTasks.ts");
+  const { MilestoneTaskView, CurrentVersionTaskDetail } = await import("../../src/WorkspaceLayout/DocumentWorkbench/components/LaunchPlanTaskView.tsx");
+  const { groupMilestoneTasks } = await import("../../src/WorkspaceLayout/DocumentWorkbench/workspace/milestoneTasks.ts");
   const milestones = [
     {id:"active", title:"当前里程碑", details:"验证当前行为。", status:"current"},
     {id:"planned", title:"其他里程碑", details:"", status:"planned"},

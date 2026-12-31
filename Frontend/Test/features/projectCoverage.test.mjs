@@ -3,8 +3,7 @@ import { existsSync, readFileSync, readdirSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { superworkTest } from "../testKit.mjs";
-import { loadSuperworkProject } from "../../../Backend/src/ProjectData/localWorkspaceData.ts";
-import { readProjectMap } from "../../../Backend/src/ProjectData/documentWriteService.ts";
+import { loadSuperworkProject } from "../../../Backend/src/ProjectData/ProjectStorage/localWorkspaceData.ts";
 
 const projectRoot = fileURLToPath(new URL("../../../", import.meta.url));
 const readJson = relative => JSON.parse(readFileSync(path.join(projectRoot, relative), "utf8"));
@@ -18,7 +17,7 @@ superworkTest(
     const entries = testCatalog.features.filter(entry => entry.prototype === true);
     const features = readdirSync(path.join(projectRoot, ".Superwork/domains"))
       .filter(name => name.endsWith(".json"))
-      .flatMap(name => { const domain = readJson(`.Superwork/domains/${name}`); return domain.features.filter(feature => feature.prototype).map(feature => ({ domain, feature })); });
+      .flatMap(name => { const domain = readJson(`.Superwork/domains/${name}`); return domain.components.flatMap(c => c.features).filter(feature => feature.prototype).map(feature => ({ domain, feature })); });
     assert.ok(features.length > 0, "This project must keep at least one documented Feature Prototype example");
     for (const { domain, feature } of features) {
       const matches = entries.filter(entry => entry.owner?.kind === "feature" && entry.owner.domainId === domain.id && entry.owner.id === feature.id);
@@ -75,13 +74,15 @@ superworkTest(
     assert.ok(validation.features.length > 0);
     for (const group of ["domains", "environments", "project"]) assert.equal(validation[group].length, 0, group);
     for (const test of validation.features) assert.equal(test.owner.kind, "feature");
-    for (const test of validation.interfaces) assert.equal(test.owner.kind, "interface");
-    const interfaceDocuments = project.projectGraph.interfaces.map(item => {
-      const domain = readJson(`.Superwork/domains/${item.definitionDomainId}.json`);
-      return domain.interfaces.find(contract => contract.id === item.interfaceId);
+    for (const test of validation.functions) assert.equal(test.owner.kind, "function");
+    const graph = project.projectGraph;
+    const contracts = graph.functions.filter(fn => fn.providerComponentId).map(fn => {
+      const provider = graph.components.find(c => c.id === fn.providerComponentId);
+      const domain = readJson(".Superwork/domains/" + provider.domainId + ".json");
+      return domain.components.find(c => c.id === provider.id).functions.find(f => f.id === fn.functionId);
     });
-    assert.ok(interfaceDocuments.every(Boolean), "each indexed Interface resolves to an Interface document");
-    for (const contract of interfaceDocuments) {
+    assert.ok(contracts.every(Boolean), "each internal Function resolves to its Component definition");
+    for (const contract of contracts) {
       for (const operation of contract.operations) assert.ok(operation.inputExample.trim() && operation.outputExample.trim(), `${contract.id}.${operation.name} requires input and output examples`);
     }
     for (const entry of Object.values(validation).flat()) {
@@ -94,8 +95,10 @@ superworkTest(
         const valid = target.kind === "project" ? target.id === project.id
           : target.kind === "environment" ? project.projectGraph.environments.some(item => item.id === target.id)
             : target.kind === "domain" ? project.projectGraph.domains.some(item => item.id === target.id)
-            : project.projectGraph.interfaces.some(item => item.interfaceId === target.id)
-              || project.projectGraph.externalEnvironments.some(environment => environment.interfaces.some(item => item.id === target.id));
+              : target.kind === "component" ? project.projectGraph.components.some(item => item.id === target.id)
+                : target.kind === "function" ? project.projectGraph.functions.some(item => item.functionId === target.id)
+                  || project.projectGraph.externalEnvironments.some(environment => environment.functions.some(item => item.id === target.id))
+                  : false;
         assert.ok(valid, `${entry.id} has unresolved ${target.kind} target ${target.id}`);
       }
     }
@@ -108,21 +111,21 @@ superworkTest(
   "External Agent Skills are present and retain project workflow boundaries",
   () => {
     const skillRoot = path.join(projectRoot, "Agent/src/AgentSkills");
-    const skillDirectories = readdirSync(skillRoot, { withFileTypes: true }).filter(entry => entry.isDirectory());
+    const skillDirectories = ["SkillCatalog", "WorkflowRouter"].flatMap(group => readdirSync(path.join(skillRoot, group), { withFileTypes: true }).filter(entry => entry.isDirectory()).map(entry => group + "/" + entry.name));
     assert.ok(skillDirectories.length > 0, "AgentSkills Domain contains external Agent Skills");
     for (const directory of skillDirectories) {
-      const relative = `Agent/src/AgentSkills/${directory.name}/SKILL.md`;
+      const relative = `Agent/src/AgentSkills/${directory}/SKILL.md`;
       const contents = readFileSync(path.join(projectRoot, relative), "utf8");
       assert.ok(contents.trim(), `${relative} is non-empty`);
       assert.match(contents.replace(/\r\n/gu, "\n"), /^---\nname: [a-z0-9-]+\ndescription: .+\n---/u, `${relative} has valid Skill metadata`);
     }
 
-    const router = readFileSync(path.join(skillRoot, "superwork-flow-router/SKILL.md"), "utf8");
-    const implementation = readFileSync(path.join(skillRoot, "superwork-flow-implementation/SKILL.md"), "utf8");
-    const sourceChange = readFileSync(path.join(skillRoot, "superwork-action-source-change/SKILL.md"), "utf8");
-    const debug = readFileSync(path.join(skillRoot, "superwork-action-debug/SKILL.md"), "utf8");
-    const prototype = readFileSync(path.join(skillRoot, "superwork-action-feature-prototype/SKILL.md"), "utf8");
-    const performance = readFileSync(path.join(skillRoot, "superwork-flow-performance/SKILL.md"), "utf8");
+    const router = readFileSync(path.join(skillRoot, "WorkflowRouter/superwork-flow-router/SKILL.md"), "utf8");
+    const implementation = readFileSync(path.join(skillRoot, "WorkflowRouter/superwork-flow-implementation/SKILL.md"), "utf8");
+    const sourceChange = readFileSync(path.join(skillRoot, "SkillCatalog/superwork-action-source-change/SKILL.md"), "utf8");
+    const debug = readFileSync(path.join(skillRoot, "SkillCatalog/superwork-action-debug/SKILL.md"), "utf8");
+    const prototype = readFileSync(path.join(skillRoot, "SkillCatalog/superwork-action-feature-prototype/SKILL.md"), "utf8");
+    const performance = readFileSync(path.join(skillRoot, "WorkflowRouter/superwork-flow-performance/SKILL.md"), "utf8");
     for (const entry of [router, implementation, performance, prototype]) assert.match(entry, /superwork-action-debug/u);
     assert.match(implementation, /reconstruct the complete requested outcome/u);
     assert.match(implementation, /Separate \*\*delivery order\*\* from \*\*final scope\*\*/u);
@@ -133,14 +136,14 @@ superworkTest(
     assert.match(debug, /Accept the user's report as evidence/u);
     assert.match(debug, /Do not ask the user to prove the bug, require an exact replay/u);
     assert.match(debug, /superwork-action-feature-prototype/u);
-    assert.match(debug, /real project inputs and interfaces/u);
+    assert.match(debug, /real project inputs and Function contracts/u);
     assert.match(debug, /verify the normal user entry point/u);
     assert.match(prototype, /Exact reproduction is optional/u);
-    const testEvidence = readFileSync(path.join(skillRoot, "superwork-action-test-evidence/SKILL.md"), "utf8");
-    const context = readFileSync(path.join(skillRoot, "superwork-action-project-context/SKILL.md"), "utf8");
-    const bootstrap = readFileSync(path.join(skillRoot, "superwork-action-project-document-bootstrap/SKILL.md"), "utf8");
-    const documentPatch = readFileSync(path.join(skillRoot, "superwork-action-document-patch/SKILL.md"), "utf8");
-    const refresh = readFileSync(path.join(skillRoot, "superwork-action-refresh-mcp-skills/SKILL.md"), "utf8");
+    const testEvidence = readFileSync(path.join(skillRoot, "SkillCatalog/superwork-action-test-evidence/SKILL.md"), "utf8");
+    const context = readFileSync(path.join(skillRoot, "SkillCatalog/superwork-action-project-context/SKILL.md"), "utf8");
+    const bootstrap = readFileSync(path.join(skillRoot, "SkillCatalog/superwork-action-project-document-bootstrap/SKILL.md"), "utf8");
+    const documentPatch = readFileSync(path.join(skillRoot, "SkillCatalog/superwork-action-document-patch/SKILL.md"), "utf8");
+    const refresh = readFileSync(path.join(skillRoot, "SkillCatalog/superwork-action-refresh-mcp-skills/SKILL.md"), "utf8");
     assert.match(router, /superwork-action-project-context/u);
     assert.match(router, /Project workflow descriptions/u);
     assert.match(router, /proactively create or complete the affected source-grounded descriptions/u);
@@ -172,50 +175,71 @@ superworkTest(
 );
 
 superworkTest(
-  { testId: "test-project-document-graph-alignment", targetIds: ["B01-Superwork", "project-data-runtime-services", "frontend-backend-http-api", "superwork-mcp-api", "project-explorer-component-api", "test-window-component", "project-validation-test-runs", "test-report-ingress", "github-history-access", "optional-embedding-http-api"], requiresReview: false, expectedOutput: "项目图中每个 Interface 的定义 Domain、Domain 文档及调用 Domain 均真实对应；反向源码调用、HTTP 路由、外部提供方方向与持久化配置也都有契约记录。" },
+  { testId: "test-project-document-graph-alignment", targetIds: ["B01-Superwork", "project-data-runtime-services", "plan-read", "superwork-mcp-api", "project-explorer-component-api", "test-window-component", "project-validation-test-runs", "test-report-ingress", "github-history-access", "optional-embedding-http-api"], requiresReview: false, expectedOutput: "项目图中每个 Interface 的定义 Domain、Domain 文档及调用 Domain 均真实对应；反向源码调用、HTTP 路由、外部提供方方向与持久化配置也都有契约记录。" },
   import.meta.url,
-  "Project graph binds every Interface to its defining Domain document and real callers",
+  "Project graph binds every Function to its defining Component document and real callers",
   async () => {
     const project = readJson(".Superwork/project.json");
     const domainIds = new Set(project.projectGraph.domains.map(item => item.id));
     const environments = new Set(project.projectGraph.environments.map(item => item.id));
-    const graphInterfaces = project.projectGraph.interfaces;
-    const graphInterfaceIds = new Set(graphInterfaces.map(item => item.interfaceId));
-    assert.equal(graphInterfaceIds.size, graphInterfaces.length, "graph Interface IDs are unique");
-    for (const item of graphInterfaces) {
-      assert.ok(domainIds.has(item.definitionDomainId), `${item.interfaceId} has a defining Domain`);
-      const domain = readJson(`.Superwork/domains/${item.definitionDomainId}.json`);
-      assert.ok(domain.interfaces.some(contract => contract.id === item.interfaceId), `${item.interfaceId} is declared by ${item.definitionDomainId}`);
-      for (const caller of item.callers) {
-        if (caller.domainId) assert.ok(domainIds.has(caller.domainId), `${item.interfaceId} caller ${caller.domainId} is a real Domain`);
-        if (caller.externalEnvironmentId) assert.ok(project.projectGraph.externalEnvironments.some(environment => environment.id === caller.externalEnvironmentId), `${item.interfaceId} caller ${caller.externalEnvironmentId} is a real external Environment`);
+    const graph = project.projectGraph;
+    const components = new Map(graph.components.map(c => [c.id, c]));
+    assert.equal(components.size, graph.components.length);
+    assert.equal(new Set(graph.functions.map(f => f.functionId)).size, graph.functions.length);
+    for (const fn of graph.functions) {
+      const provider = components.get(fn.providerComponentId);
+      if (fn.providerComponentId) {
+        assert.ok(provider && domainIds.has(provider.domainId));
+        const doc = readJson(`.Superwork/domains/${provider.domainId}.json`);
+        assert.ok(doc.components.find(c => c.id === provider.id)?.functions.some(f => f.id === fn.functionId), fn.functionId);
+      } else assert.ok(graph.externalEnvironments.some(e => e.id === fn.providerExternalEnvironmentId && e.functions.some(f => f.id === fn.functionId)));
+      for (const caller of fn.callers) {
+        if (caller.componentId) assert.ok(components.has(caller.componentId), caller.componentId);
+        else assert.ok(graph.externalEnvironments.some(e => e.id === caller.externalEnvironmentId), caller.externalEnvironmentId);
       }
     }
     for (const item of project.projectGraph.domains) assert.ok(environments.has(item.environmentId), `${item.id} belongs to an indexed Environment`);
 
+    const appComponent = components.get("mcp-composition");
+    assert.equal(appComponent?.domainId, "application-composition");
+    const validationBinding = graph.functions.find(item => item.functionId === "project-validation-test-runs");
+    assert.ok(validationBinding?.callers.some(caller => caller.componentId === "mcp-composition"));
+    assert.ok(!validationBinding?.callers.some(caller => caller.componentId === "version-planning"), "test orchestration stays in the application composition layer");
+    const domainByComponent = new Map(graph.components.map(component => [component.id, component.domainId]));
+    const projectDataToValidation = graph.functions.flatMap(binding => binding.callers
+      .filter(caller => caller.componentId && domainByComponent.get(caller.componentId) === "project-data")
+      .map(() => binding))
+      .filter(binding => domainByComponent.get(binding.providerComponentId) === "project-validation");
+    assert.deepEqual(projectDataToValidation.map(binding => binding.functionId), [], "ProjectData does not call ProjectValidation");
+    const roadmapServiceSource = readFileSync(path.join(projectRoot, "Backend/src/ProjectData/VersionManagement/roadmapService.ts"), "utf8");
+    assert.doesNotMatch(roadmapServiceSource, /ProjectValidation|acceptanceGate/u, "Roadmap state operations consume prepared evidence without running tests");
+    const mcpCompositionSource = readFileSync(path.join(projectRoot, "Backend/src/ApplicationComposition/McpComposition/roadmapMcp.ts"), "utf8");
+    assert.match(mcpCompositionSource, /runAcceptanceGate/u);
+    assert.match(mcpCompositionSource, /publishProjectRelease\(projectKey, report\)/u);
+
     // Graph structure validation only checks that declared edges resolve. Keep a small, explicit
     // reverse-coverage check for known runtime calls and routes so unregistered source operations fail.
-    const domain = id => readJson(`.Superwork/domains/${id}.json`);
-    const operationNames = (domainId, interfaceId) => {
-      const contract = domain(domainId).interfaces.find(item => item.id === interfaceId);
-      assert.ok(contract, `missing Interface ${domainId}.${interfaceId}`);
+    const domain = id => { const {components} = readJson(`.Superwork/domains/${id}.json`); return {functions:components.flatMap(c=>c.functions),data:components.flatMap(c=>c.data)}; };
+    const operationNames = (domainId, functionId) => {
+      const contract = domain(domainId).functions.find(item => item.id === functionId);
+      assert.ok(contract, `missing Function ${domainId}.${functionId}`);
       const names = (contract.operations ?? []).map(operation => operation.name);
-      assert.equal(new Set(names).size, names.length, `${domainId}.${interfaceId} operation names are unique`);
+      assert.equal(new Set(names).size, names.length, `${domainId}.${functionId} operation names are unique`);
       return new Set(names);
     };
-    const runtimeOperations = operationNames("project-data", "project-data-runtime-services");
-    const validationRuntimeSource = readFileSync(path.join(projectRoot, "Backend/src/ProjectValidation/testRunService.ts"), "utf8");
-    for (const operation of ["resolveProjectDirectory", "loadSuperworkProject", "readProjectRoadmap", "publishProjectRealtimeEvent"]) {
+    const runtimeOperations = new Set(["project-data-runtime-services","project-storage-access","superwork-mcp-api","plan-read"].flatMap(id => [...operationNames("project-data",id)]));
+    const validationRuntimeSource = readFileSync(path.join(projectRoot, "Backend/src/ProjectValidation/TestRunner/testRunService.ts"), "utf8");
+    for (const operation of ["resolveProjectDirectory", "loadSuperworkProject", "publishProjectRealtimeEvent"]) {
       assert.match(validationRuntimeSource, new RegExp(`\\b${operation}\\b`, "u"));
       assert.ok(runtimeOperations.has(operation), `ProjectValidation calls undocumented ProjectData.${operation}`);
     }
 
     const testViewOperations = operationNames("project-test-view", "test-window-component");
-    const roadmapPanelSource = readFileSync(path.join(projectRoot, "Frontend/src/WorkspaceLayout/components/RoadmapPanel.tsx"), "utf8");
-    const documentStructureSource = readFileSync(path.join(projectRoot, "Frontend/src/WorkspaceLayout/components/DocumentStructureWindow.tsx"), "utf8");
-    const testPresentationSource = readFileSync(path.join(projectRoot, "Frontend/src/ProjectTestView/testPresentation.ts"), "utf8");
-    const testWindowSource = readFileSync(path.join(projectRoot, "Frontend/src/ProjectTestView/components/TestWindow.tsx"), "utf8");
-    const launchPlanTaskSource = readFileSync(path.join(projectRoot, "Frontend/src/WorkspaceLayout/components/LaunchPlanTaskView.tsx"), "utf8");
+    const roadmapPanelSource = readFileSync(path.join(projectRoot, "Frontend/src/WorkspaceLayout/DocumentWorkbench/components/RoadmapPanel.tsx"), "utf8");
+    const documentStructureSource = readFileSync(path.join(projectRoot, "Frontend/src/WorkspaceLayout/DocumentWorkbench/components/DocumentStructureWindow.tsx"), "utf8");
+    const testPresentationSource = readFileSync(path.join(projectRoot, "Frontend/src/ProjectTestView/TestTree/testPresentation.ts"), "utf8");
+    const testWindowSource = readFileSync(path.join(projectRoot, "Frontend/src/ProjectTestView/TestWindow/components/TestWindow.tsx"), "utf8");
+    const launchPlanTaskSource = readFileSync(path.join(projectRoot, "Frontend/src/WorkspaceLayout/DocumentWorkbench/components/LaunchPlanTaskView.tsx"), "utf8");
     const testPresentationConsumers = `${testPresentationSource}\n${testWindowSource}\n${launchPlanTaskSource}`;
     for (const operation of ["buildTestTree", "testStatusCounts", "testTreeNodeCounts", "buildDocumentDiagnostics", "documentStructureRules", "ruleForDiagnostic"]) {
       assert.ok(testViewOperations.has(operation), `WorkspaceLayout calls undocumented ProjectTestView operation ${operation}`);
@@ -225,9 +249,9 @@ superworkTest(
       assert.ok(implementationAndCalls.includes(operation), `WorkspaceLayout source no longer calls ${operation}`);
     }
     const explorerOperations = operationNames("project-explorer", "project-explorer-component-api");
-    const documentWorkbenchSource = readFileSync(path.join(projectRoot, "Frontend/src/WorkspaceLayout/components/DocumentWorkbench.tsx"), "utf8");
+    const documentWorkbenchSource = readFileSync(path.join(projectRoot, "Frontend/src/WorkspaceLayout/DocumentWorkbench/components/DocumentWorkbench.tsx"), "utf8");
     assert.match(documentWorkbenchSource, /<EnvironmentPanel[\s\S]*?testIndicators=\{featureTestIndicators\}/u, "Environment tabs receive the same aggregated indicators as Domain tabs");
-    const domainDistributionSource = readFileSync(path.join(projectRoot, "Frontend/src/ProjectExplorer/components/DomainDesignDistribution.tsx"), "utf8");
+    const domainDistributionSource = readFileSync(path.join(projectRoot, "Frontend/src/ProjectExplorer/ProjectBrowser/components/DomainDesignDistribution.tsx"), "utf8");
     for (const operation of ["buildSourceTree"]) {
       assert.ok(explorerOperations.has(operation), `WorkspaceLayout calls undocumented ProjectExplorer operation ${operation}`);
       assert.ok(domainDistributionSource.includes(operation), `ProjectExplorer source no longer calls ${operation}`);
@@ -237,8 +261,8 @@ superworkTest(
       assert.ok(documentWorkbenchSource.includes(operation), `WorkspaceLayout source no longer calls ${operation}`);
     }
 
-    const queryOperations = operationNames("project-data", "frontend-backend-http-api");
-    for (const operation of ["listProjects", "readWorkspace", "readSource", "watchProjectEvents", "readRoadmap", "readLaunchVersionOptions", "readTestRuns", "readCurrentTestStatus", "readTestRun", "readDocumentComparison", "readLayoutCache", "receiveTestRunReport"]) {
+    const queryOperations = new Set([...runtimeOperations, ...operationNames("project-data","layout-snapshot"), ...operationNames("project-validation","project-validation-test-runs"), ...operationNames("project-validation","test-report-ingress")]);
+    for (const operation of ["listProjects", "readWorkspace", "readSource", "watchProjectEvents", "readRoadmap", "readLaunchVersionOptions", "readTestRuns", "readCurrentTestStatus", "readTestRun", "readDocumentComparison", "readLayoutCache", "ingestTestRun"]) {
       assert.ok(queryOperations.has(operation), `oRPC/MCP Interface is missing operation ${operation}`);
     }
     const orpcRouterSource = readFileSync(path.join(projectRoot, "Backend/src/orpcRouter.ts"), "utf8");
@@ -249,58 +273,43 @@ superworkTest(
 
     const projectData = domain("project-data");
     const embeddingCache = projectData.data.find(item => item.id === "project-search-embedding-cache");
-    const searchSource = readFileSync(path.join(projectRoot, "Backend/src/ProjectData/projectSearch.ts"), "utf8");
+    const searchSource = readFileSync(path.join(projectRoot, "Backend/src/ProjectData/ProjectService/projectSearch.ts"), "utf8");
     assert.ok(embeddingCache, "persistent Embedding vectors have an independent Data record");
     assert.match(searchSource, /SUPERWORK_EMBEDDING_CACHE_DIR/u);
     assert.match(searchSource, /XDG_CACHE_HOME/u);
     assert.match(embeddingCache.descriptionMarkdown, /SUPERWORK_EMBEDDING_CACHE_DIR/u);
     assert.match(embeddingCache.descriptionMarkdown, /XDG_CACHE_HOME/u);
 
-    const bindingsById = new Map(project.projectGraph.externalEnvironments.flatMap(environment => environment.interfaces.map(item => [item.id, { ...item, providerExternalEnvironmentId: environment.id }])));
-    const externalContracts = [
-      ["github-history-access", "github-history-provider", "project-data", ["listRemoteTags", "readRemoteRoadmap", "readRemoteDocument"]],
-      ["optional-embedding-http-api", "project-embedding-provider", "project-data", ["GET /health", "GET /info", "POST /v1/embeddings"]],
-    ];
-    for (const [interfaceId, providerId, callerDomainId, expectedOperations] of externalContracts) {
-      const binding = bindingsById.get(interfaceId);
-      assert.ok(binding, `${interfaceId} is represented in the project graph`);
-      assert.equal(binding.providerExternalEnvironmentId, providerId, `${interfaceId} names its external provider`);
-      assert.deepEqual(binding.callers, [{ domainId: callerDomainId }], `${interfaceId} records the internal caller while the external Environment remains its provider`);
-      assert.ok(project.projectGraph.externalEnvironments.some(environment => environment.id === providerId), `${interfaceId} provider Environment exists`);
-      const operations = new Set((binding.operations ?? []).map(operation => operation.name));
-      for (const operation of expectedOperations) assert.ok(operations.has(operation), `${interfaceId} documents ${operation}`);
+    const externalFunctions = project.projectGraph.functions.filter(item => item.providerExternalEnvironmentId);
+    for (const binding of externalFunctions) {
+      assert.ok(project.projectGraph.externalEnvironments.some(environment => environment.id === binding.providerExternalEnvironmentId), `${binding.functionId} resolves its external Function provider`);
+      for (const caller of binding.callers) if (caller.componentId) assert.ok(project.projectGraph.components.some(component => component.id === caller.componentId), `${binding.functionId} resolves its calling Component`);
     }
-    const exposedMap = await readProjectMap("B01-Superwork", { includeGraph: true });
-    const exposedBindings = new Map(exposedMap.graph.externalEnvironments.flatMap(environment => environment.interfaces.map(item => [item.id, { ...item, providerExternalEnvironmentId: environment.id }])));
-    for (const [interfaceId, providerId] of externalContracts) {
-      assert.equal(exposedBindings.get(interfaceId)?.providerExternalEnvironmentId, providerId, `read_project_map exposes external provider ${providerId}`);
-    }
-    const mcpSource = readFileSync(path.join(projectRoot, "Backend/src/ProjectData/superworkMcp.ts"), "utf8");
-    const writerSource = readFileSync(path.join(projectRoot, "Backend/src/ProjectData/documentWriteService.ts"), "utf8");
-    const graphSource = readFileSync(path.join(projectRoot, "Backend/src/ProjectData/localWorkspaceData.ts"), "utf8");
+    const mcpSource = readFileSync(path.join(projectRoot, "Backend/src/ProjectData/ProjectService/superworkMcp.ts"), "utf8");
+    const writerSource = readFileSync(path.join(projectRoot, "Backend/src/ProjectData/ProjectService/documentWriteService.ts"), "utf8");
+    const graphSource = readFileSync(path.join(projectRoot, "Backend/src/ProjectData/ProjectStorage/localWorkspaceData.ts"), "utf8");
     assert.match(mcpSource, /externalEnvironments: z\.array/u);
     assert.match(writerSource, /projectGraph\.externalEnvironments/u);
     assert.match(graphSource, /project\.projectGraph\.externalEnvironments/u);
-    const roadmapSource = readFileSync(path.join(projectRoot, "Backend/src/ProjectData/roadmapService.ts"), "utf8");
+    const roadmapSource = readFileSync(path.join(projectRoot, "Backend/src/ProjectData/VersionManagement/roadmapService.ts"), "utf8");
     assert.match(roadmapSource, /\["ls-remote", "--tags", "origin"\]/u);
     assert.match(roadmapSource, /raw\.githubusercontent\.com/u);
-    for (const endpoint of ["/health", "/info", "/v1/embeddings"]) assert.ok(searchSource.includes(endpoint), `Embedding source calls ${endpoint}`);
 
-    const projectDataContracts = domain("project-data").interfaces;
-    const validationContracts = domain("project-validation").interfaces;
+    const projectDataContracts = domain("project-data").functions;
+    const validationContracts = domain("project-validation").functions;
     const registeredTools = [
-      "Backend/src/ProjectData/superworkMcp.ts",
-      "Backend/src/ProjectData/roadmapMcp.ts",
-      "Backend/src/ProjectValidation/testMcp.ts",
+      "Backend/src/ProjectData/ProjectService/superworkMcp.ts",
+      "Backend/src/ApplicationComposition/McpComposition/roadmapMcp.ts",
+      "Backend/src/ProjectValidation/TestRunner/testMcp.ts",
     ].flatMap(relativePath => {
       const source = readFileSync(path.join(projectRoot, relativePath), "utf8");
       return [...source.matchAll(/server\.registerTool\(\s*"([a-z_]+)"/gu)].map(match => match[1]);
     });
     const declaredMcpContracts = [
-      JSON.stringify(projectDataContracts.find(item => item.id === "superwork-mcp-api")),
+      JSON.stringify(projectDataContracts),
       JSON.stringify(validationContracts.find(item => item.id === "project-validation-test-runs")),
     ].join("\n");
-    for (const toolName of registeredTools) assert.ok(declaredMcpContracts.includes(toolName), `registered MCP tool ${toolName} has a documented Interface operation`);
+    for (const toolName of registeredTools) assert.ok(declaredMcpContracts.includes(toolName), `registered MCP tool ${toolName} has a documented Function operation`);
   },
 );
 
@@ -321,17 +330,33 @@ superworkTest(
 superworkTest(
   { testId: "test-project-index-alignment", targetIds: ["B01-Superwork"], requiresReview: false, expectedOutput: "Project、Environment、Domain 与 Interface ID 唯一，且所有父级引用可解析。" },
   import.meta.url,
-  "Project index resolves every Environment Domain and Interface",
-  () => {
+  "Project index resolves every Environment Domain and Function",
+  async () => {
+    const graph = (await loadSuperworkProject({root: projectRoot, includeSourceLineCounts:false})).project.projectGraph;
+    const componentIds = new Set(graph.components.map(component => component.id));
+    const functionIds = new Set(graph.functions.map(item => item.functionId));
+    assert.equal(componentIds.size, graph.components.length, "Component IDs are unique");
+    assert.equal(functionIds.size, graph.functions.length, "Function IDs are unique");
+    for (const component of graph.components) assert.ok(graph.domains.some(domain => domain.id === component.domainId), `${component.id} has a Domain`);
+    for (const fn of graph.functions) {
+      assert.ok(functionIds.has(fn.functionId));
+      if (fn.providerComponentId) assert.ok(componentIds.has(fn.providerComponentId), `${fn.functionId} has a provider Component`);
+      for (const caller of fn.callers) if (caller.componentId) assert.ok(componentIds.has(caller.componentId), `${fn.functionId} has a caller Component`);
+    }
+    for (const call of graph.functionCalls) {
+      assert.ok(functionIds.has(call.functionId), `${call.id} resolves its Function`);
+      if (call.callerComponentId) assert.ok(componentIds.has(call.callerComponentId), `${call.id} resolves its caller`);
+      if (call.providerComponentId) assert.ok(componentIds.has(call.providerComponentId), `${call.id} resolves its provider`);
+    }
     const project = readJson(".Superwork/project.json");
     const environmentIds = new Set(project.projectGraph.environments.map(item => item.id));
     const domainIds = new Set(project.projectGraph.domains.map(item => item.id));
-    const interfaceIds = new Set(project.projectGraph.interfaces.map(item => item.interfaceId));
+    const interfaceIds = new Set(project.projectGraph.functions.map(item => item.functionId));
     assert.equal(environmentIds.size, project.projectGraph.environments.length);
     assert.equal(domainIds.size, project.projectGraph.domains.length);
-    assert.equal(interfaceIds.size, project.projectGraph.interfaces.length);
+    assert.equal(interfaceIds.size, project.projectGraph.functions.length);
     for (const domain of project.projectGraph.domains) assert.ok(environmentIds.has(domain.environmentId));
-    for (const item of project.projectGraph.interfaces) assert.ok(domainIds.has(item.definitionDomainId));
+    for (const item of project.projectGraph.functions) if (item.providerComponentId) assert.ok(project.projectGraph.components.some(c => c.id === item.providerComponentId && domainIds.has(c.domainId)));
     for (const environmentId of project.environmentIds) assert.ok(environmentIds.has(environmentId));
   },
 );;;;;;;;

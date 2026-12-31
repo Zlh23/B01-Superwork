@@ -1,0 +1,34 @@
+{
+  "id": "application-composition",
+  "environmentId": "backend",
+  "name": "ApplicationComposition",
+  "intro": "组装 HTTP 与 MCP 应用入口，连接请求适配器和领域能力，不持有领域数据或业务规则。",
+  "data": [],
+  "features": [],
+  "components": [
+    {
+      "id": "mcp-composition",
+      "title": "McpComposition",
+      "intro": "注册 MCP 工具并编排跨领域请求。将任务、里程碑和发布门禁组合为一次应用流程；领域组件只提供状态操作，测试组件只提供测试执行和报告。",
+      "sourceDirectory": "Backend/src/ApplicationComposition/McpComposition",
+      "data": [],
+      "features": [
+        {
+          "id": "mcp-cross-domain-orchestration",
+          "title": "MCP 跨领域请求编排",
+          "sections": [
+            {
+              "title": "责任",
+              "contentMarkdown": "MCP 应用入口组合项目维护、版本计划和测试执行能力。任务完成与发布流程在应用层运行测试门禁，再把已生成的报告传给计划状态操作。"
+            },
+            {
+              "title": "依赖方向",
+              "contentMarkdown": "MCP 应用组合层依赖领域能力。领域组件不会反向调用 MCP 入口或测试执行组件。"
+            }
+          ]
+        }
+      ],
+      "functions": []
+    }
+  ]
+}

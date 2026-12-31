@@ -3,8 +3,8 @@ import assert from 'node:assert/strict';
 import React, { act, useRef } from 'react';
 import { createRoot } from 'react-dom/client';
 import { JSDOM } from 'jsdom';
-import { useWorkbenchScrollEdges } from '../../../../Frontend/src/WorkspaceLayout/useWorkbenchScrollEdges.ts';
-import { SourceReader } from '../../../../Frontend/src/ProjectExplorer/components/SourceReader.tsx';
+import { useWorkbenchScrollEdges } from '../../../src/WorkspaceLayout/DocumentWorkbench/useWorkbenchScrollEdges.ts';
+import { SourceReader } from '../../../src/ProjectExplorer/SourceBrowser/components/SourceReader.tsx';
 
 function installDom(t, html = '<div id="root"></div>') {
   const dom = new JSDOM(html, { url: 'http://localhost/' });

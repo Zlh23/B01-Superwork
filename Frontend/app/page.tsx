@@ -1,2 +1,2 @@
-export { default } from "@/WorkspaceLayout/framework/page";
+export { default } from "@/WorkspaceLayout/DocumentWorkbench/framework/page";
 export const dynamic = "force-dynamic";

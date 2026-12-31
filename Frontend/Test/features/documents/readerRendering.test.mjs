@@ -2,8 +2,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
-import { MarkdownView } from '../../../../Frontend/src/ProjectExplorer/components/MarkdownView.tsx';
-import { highlightSource, languageForPath } from '../../../../Frontend/src/ProjectExplorer/components/CodeHighlight.tsx';
+import { MarkdownView } from '../../../src/ProjectExplorer/ProjectBrowser/components/MarkdownView.tsx';
+import { highlightSource, languageForPath } from '../../../src/ProjectExplorer/SourceBrowser/components/CodeHighlight.tsx';
 
 test('MarkdownView renders headings, lists and GitHub-style tables as document structure', () => {
   const html = renderToStaticMarkup(React.createElement(MarkdownView, {

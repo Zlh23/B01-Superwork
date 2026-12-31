@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
-import { FeaturePrototypePanel } from '../../../src/ProjectExplorer/components/FeaturePrototypePanel.tsx';
+import { FeaturePrototypePanel } from '../../../src/ProjectExplorer/ProjectBrowser/components/FeaturePrototypePanel.tsx';
 
 test('Dedicated prototype panel renders instructions and directory presence', () => {
   const html = renderToStaticMarkup(React.createElement(FeaturePrototypePanel, { feature: {

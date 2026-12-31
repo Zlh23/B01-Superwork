@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useId, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent as ReactKeyboardEvent, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent, type WheelEvent as ReactWheelEvent } from "react";
 import type { PortPoint } from "../Algorithms/graph/freePortCore/routeGeometry.ts";
-import { DEFAULT_FREE_PORT_SPACING, FREE_PORT_LAYOUT_ALGORITHM, FREE_PORT_NODE_BADGE_FONT_SIZE, FREE_PORT_NODE_LABEL_FONT_SIZE, FREE_PORT_OUTPUT_LABEL_FONT_SIZE, FREE_PORT_OUTPUT_LABEL_HEIGHT, freePortEdgeTargets, freePortLayoutSnapshotKey, freePortNodeBadgeDiameter, isFreePortNodeEdge, measureFreePortTextWidth, resolveFreePortGraph, resolveFreePortPortRole, type FreePortBounds, type FreePortGraph, type FreePortLayout, type FreePortLayoutResult, type FreePortLayoutSnapshot, type FreePortPortEdge, type FreePortSide } from "../Algorithms/graph/freePortLayout.ts";
+import { DEFAULT_FREE_PORT_SPACING, FREE_PORT_LAYOUT_ALGORITHM, FREE_PORT_NODE_BADGE_FONT_SIZE, FREE_PORT_NODE_LABEL_FONT_SIZE, FREE_PORT_OUTPUT_LABEL_FONT_SIZE, FREE_PORT_OUTPUT_LABEL_HEIGHT, freePortEdgeTargets, freePortLayoutSnapshotKey, freePortNodeBadgeDiameter, hasFreePortLayoutGeometry, isFreePortNodeEdge, measureFreePortTextWidth, resolveFreePortGraph, resolveFreePortPortRole, type FreePortBounds, type FreePortGraph, type FreePortLayout, type FreePortLayoutResult, type FreePortLayoutSnapshot, type FreePortPortEdge, type FreePortSide } from "../Algorithms/graph/freePortLayout.ts";
 import { buildFreePortRouteRenderPlan } from "../Algorithms/graph/freePortCore/routeTreeRendering.ts";
 import type { GpuLayoutProgress } from "../Algorithms/graph/algorithmGpu/freePortLayoutGpu.ts";
 import { calculateFreePortLayoutInWorker } from "../Algorithms/graph/freePortLayoutClient.ts";
@@ -207,8 +207,10 @@ export function FreePortGraphCanvas({
   const visibleGridSize = Number.isFinite(backgroundGridSize) && (backgroundGridSize ?? 0) > 0 ? backgroundGridSize : undefined;
   const layoutGraph = useMemo(() => resolveFreePortGraph(graph), [graph]);
   const requestKey = useMemo(() => freePortLayoutSnapshotKey(graph), [graph]);
-  const snapshotMatches = Boolean(layoutSnapshot && layoutSnapshot.key === requestKey);
-  const currentResult = snapshotMatches ? layoutSnapshot!.result : resultState?.key === requestKey ? resultState.result : null;
+  const snapshotMatches = Boolean(layoutSnapshot && layoutSnapshot.key === requestKey
+    && hasFreePortLayoutGeometry(layoutGraph, layoutSnapshot.result?.optimized));
+  const candidateResult = snapshotMatches ? layoutSnapshot!.result : resultState?.key === requestKey ? resultState.result : null;
+  const currentResult = candidateResult && hasFreePortLayoutGeometry(layoutGraph, candidateResult.optimized) ? candidateResult : null;
   const currentError = errorState?.key === requestKey ? errorState.error : null;
   const layout = currentResult?.optimized;
   useEffect(() => { onLayoutRef.current = onLayout; }, [onLayout]);
@@ -242,6 +244,10 @@ export function FreePortGraphCanvas({
       if (!controller.signal.aborted) setProgressState({ key: requestKey, progress });
     }).then(next => {
       if (controller.signal.aborted) return;
+      if (!hasFreePortLayoutGeometry(layoutGraph, next.optimized)) {
+        setErrorState({ key: requestKey, error: "重新计算的布局缺少必要的 Port 坐标或节点边界" });
+        return;
+      }
       setResultState({ key: requestKey, result: next }); onLayoutRef.current?.(next, { key: requestKey, result: next });
       const measured = measuredViewportRef.current;
       const fit = Math.min(graphFitScale(next.optimized.graphBounds, measured.width && measured.height ? measured : { width: next.optimized.graphBounds.width, height: next.optimized.graphBounds.height }), 1);

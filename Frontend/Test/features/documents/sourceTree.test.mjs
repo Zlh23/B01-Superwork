@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import React from 'react';
 import {renderToStaticMarkup} from 'react-dom/server';
-import {buildSourceTree,SourceTree} from '../../../../Frontend/src/ProjectExplorer/components/SourceTree.tsx';
+import {buildSourceTree,SourceTree} from '../../../src/ProjectExplorer/SourceBrowser/components/SourceTree.tsx';
 
 test('source tree renders real files with actual line counts',()=>{
  const files=['UI ENV/src/Example/file.ts'];

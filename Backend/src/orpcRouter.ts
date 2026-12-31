@@ -1,16 +1,17 @@
-import { watchGitHubProjects } from "./ProjectData/githubProjects";
+import { watchGitHubProjects } from "./ProjectData/ProjectStorage/githubProjects";
 import { os, eventIterator } from "@orpc/server";
 import { z } from "zod";
-import { createProjectsCatalogWatcher, resolveProjectDirectory } from "./ProjectData/localWorkspaceData";
-import { subscribeProjectRealtimeEvents, type ProjectDataArea } from "./ProjectData/projectEventHub";
-import { readProjectRoadmap, listPreviousGitHubLaunchVersion, listEarlierGitHubLaunchVersions, listGitHubLaunchVersions, readGitHubLaunchPlan } from "./ProjectData/roadmapService";
-import { readProjectSource } from "./ProjectData/localWorkspaceData";
-import { listProjectsForMcp, loadQueuedSuperworkProject } from "./ProjectData/documentWriteService";
-import { readPreviousProjectDocumentSnapshot, readProjectDocumentSnapshotAtTag } from "./ProjectData/projectDocumentComparison";
-import { ensureProjectFreePortLayouts, getFreePortLayoutJobStatus } from "./ProjectData/freePortLayoutService";
-import { readFreePortLayout } from "./ProjectData/freePortLayoutStore";
-import { readArchivePreview } from "./ProjectData/archivePreview";
-import { ingestTestRun, listProjectTestRuns, readProjectTestRun, readCurrentProjectTestStatus } from "./ProjectValidation/testRunService";
+import { createProjectsCatalogWatcher, resolveProjectDirectory, validateTestExecutionSettings } from "./ProjectData/ProjectStorage/localWorkspaceData";
+import { subscribeProjectRealtimeEvents, type ProjectDataArea } from "./ProjectData/ProjectStorage/projectEventHub";
+import { readProjectRoadmap, listPreviousGitHubLaunchVersion, listEarlierGitHubLaunchVersions, listGitHubLaunchVersions, readGitHubLaunchPlan } from "./ProjectData/VersionManagement/roadmapService";
+import { readProjectSource } from "./ProjectData/ProjectStorage/localWorkspaceData";
+import { applyProjectPatch, listProjectsForMcp, loadQueuedSuperworkProject, readDocument } from "./ProjectData/ProjectService/documentWriteService";
+import { readPreviousProjectDocumentSnapshot, readProjectDocumentSnapshotAtTag } from "./ProjectData/VersionManagement/projectDocumentComparison";
+import { ensureProjectFreePortLayouts, getFreePortLayoutJobStatus } from "./ProjectData/GraphLayout/freePortLayoutService";
+import { readFreePortLayout } from "./ProjectData/GraphLayout/freePortLayoutStore";
+import { readArchivePreview } from "./ProjectData/VersionManagement/archivePreview";
+import { cancelProjectTestRun, getProjectTestSchedulingStatus, ingestTestRun, listProjectTestRuns, readProjectTestRun, readCurrentProjectTestStatus, startProjectTestRun } from "./ProjectValidation/TestRunner/testRunService";
+import { testRunScopeSchema } from "./ProjectValidation/TestRunner/testRunContract";
 
 const projectKey = z.string().min(1).describe("项目目录 ID，例如 B01-Superwork");
 
@@ -49,6 +50,27 @@ export const router = {
   project: {
     archivePreview: os.input(z.object({ projectKey }).strict()).handler(async ({input}) => readArchivePreview(input.projectKey)),
     read: os.input(z.object({ name: projectKey }).strict()).handler(async ({input}) => loadQueuedSuperworkProject(input.name)),
+    testExecution: os.input(z.object({ projectKey }).strict()).handler(async ({input}) => {
+      const [project, document] = await Promise.all([loadQueuedSuperworkProject(input.projectKey), readDocument({ projectKey: input.projectKey, kind: "project", id: "project" })]);
+      return { testExecution: project.project.testExecution, revision: document.revision };
+    }),
+    updateTestExecution: os.input(z.object({ projectKey, testExecution: z.object({ maxParallelTests: z.number().int().min(1).max(16), timeoutMs: z.number().int().min(1_000).max(7_200_000) }).strict(), expectedRevision: z.string().min(1) }).strict()).handler(async ({input}) => {
+      const settings = validateTestExecutionSettings(input.testExecution);
+      await applyProjectPatch(input.projectKey, [{ op: "update_test_execution_settings", testExecution: settings, expectedRevision: input.expectedRevision }]);
+      const document = await readDocument({ projectKey: input.projectKey, kind: "project", id: "project" });
+      return { testExecution: settings, revision: document.revision };
+    }),
+    testCatalogRevision: os.input(z.object({ projectKey }).strict()).handler(async ({input}) => {
+      const document = await readDocument({ projectKey: input.projectKey, kind: "test", id: "test" });
+      return { revision: document.revision };
+    }),
+    updateTestTags: os.input(z.object({ projectKey, testId: z.string().trim().min(1), resourceTags: z.array(z.string().trim().min(1).max(100)).max(32), expectedRevision: z.string().min(1) }).strict()).handler(async ({input}) => {
+      const unique = [...new Set(input.resourceTags)];
+      if (unique.length !== input.resourceTags.length) throw new Error("resourceTags 不能包含重复标签");
+      await applyProjectPatch(input.projectKey, [{ op: "set_test_resource_tags", testId: input.testId, resourceTags: unique, expectedRevision: input.expectedRevision }]);
+      const document = await readDocument({ projectKey: input.projectKey, kind: "test", id: "test" });
+      return { testId: input.testId, resourceTags: unique, revision: document.revision };
+    }),
     source: os.input(z.object({ name: projectKey, path: z.string().default("") }).strict()).handler(async ({input}) => ({path:input.path, content:await readProjectSource({projectName:input.name,path:input.path})})),
     documentComparison: os.input(z.object({ projectKey, tag: z.string().optional() }).strict()).handler(async ({input}) => {
       const currentTag = input.tag ? "" : (await readProjectRoadmap(input.projectKey)).document.launchPlans.current.tag;
@@ -72,6 +94,9 @@ export const router = {
   },
   testRuns: {
     ingest: os.input(z.unknown()).handler(async ({input}) => ingestTestRun(input)),
+    start: os.input(z.object({ projectKey, testIds: z.array(z.string().min(1)).min(1).optional(), selection: z.enum(["all", "unfinished"]).optional(), target: testRunScopeSchema.optional() }).strict()).handler(async ({input}) => startProjectTestRun(input.projectKey, input)),
+    scheduling: os.input(z.object({ projectKey }).strict()).handler(async ({input}) => getProjectTestSchedulingStatus(input.projectKey)),
+    cancel: os.input(z.object({ projectKey, runId: z.string().min(1) }).strict()).handler(async ({input}) => ({ cancelled: cancelProjectTestRun(input.projectKey, input.runId) })),
     list: os.input(z.object({projectKey, limit:z.number().int().min(1).max(100).default(30)}).strict()).handler(async ({input}) => ({runs: await listProjectTestRuns(input.projectKey,input.limit)})),
     current: os.input(z.object({projectKey}).strict()).handler(async ({input}) => readCurrentProjectTestStatus(input.projectKey)),
     read: os.input(z.object({projectKey,runId:z.string().min(1)}).strict()).handler(async ({input}) => readProjectTestRun(input.projectKey,input.runId)),

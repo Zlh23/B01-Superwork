@@ -14,7 +14,7 @@ export type GpuLayoutProgress = { stage?:string; generation:number; generations:
 export type AlgorithmGpuResult = { diagnostics: ReturnType<typeof diagnostics>; result:FreePortLayoutResult; elapsedMs:number; gpuElapsedMs:number; gpuDevice:string; gpuCandidates:number; exactCandidates:number; generations:number; hardValid:boolean; optimizationStopped:boolean };
 export type CandidateScorerInput = { nodeData:Float32Array; groupMembers:Float32Array; edgePairs:Uint32Array; nodeCount:number; seed:number; sigma:number; spacing:number; population:number; center:PortPoint };
 export type CandidateScorerOutput = { scores:Float32Array; valid:Uint8Array; renderer:string; elapsedMs:number };
-export type Options = { spacing?:number; seed?:number; population?:number; generations?:number; finalists?:number; maxCompactionEvaluations?:number; maxPortOrderEvaluations?:number; maxRuntimeMs?:number; onProgress?:(p:GpuLayoutProgress)=>void; onIncumbent?:(p:{result:FreePortLayoutResult;score:number;stage:string;elapsedMs:number;gpuCandidates:number;exactCandidates:number;generation:number;generations:number})=>void; candidateScorer?:(input:CandidateScorerInput)=>CandidateScorerOutput };
+export type Options = { spacing?:number; seed?:number; population?:number; generations?:number; finalists?:number; maxCompactionEvaluations?:number; maxPortOrderEvaluations?:number; maxTopologyPlacements?:number; maxRuntimeMs?:number; onProgress?:(p:GpuLayoutProgress)=>void; onIncumbent?:(p:{result:FreePortLayoutResult;score:number;stage:string;elapsedMs:number;gpuCandidates:number;exactCandidates:number;generation:number;generations:number})=>void; candidateScorer?:(input:CandidateScorerInput)=>CandidateScorerOutput };
 type Candidate = CandidateGeometry;
 
 /** External Nodes should begin on the side implied by the directed boundary
@@ -371,14 +371,23 @@ export async function layoutFreePortGraphGpu(inputGraph:FreePortGraph,options:Op
  const searchBudgetReached=()=>performance.now()-started>=searchBudgetMs;
  const report=diagnostics();
  let repairBudget = 6;
+ // Publish a valid baseline layout before trying the wider structural seed
+ // neighborhood. Large fan-out graphs can spend a long time in exact routing;
+ // a checked baseline lets the Backend persist useful geometry immediately
+ // while the normal optimization continues.
+ options.onProgress?.({stage:"基础布局精确路由",generation:0,generations,evaluated,checked,proxyScore:Number.POSITIVE_INFINITY,exactCrossings:null,elapsedMs:performance.now()-started});
+ const baselineCandidate=routeGpuCandidateWithPortSides(graph,base0,spacing,baseOrders,{},routeDiagnostics,1,{},["longest-first"]);
+ checked++;
+ if(valid(baselineCandidate))publish(baselineCandidate,"基础布局");
  // Structural seeds encode global axis choices directly. Run them before the
  // much slower topology neighborhood; otherwise a dense graph can exhaust the
  // shared search budget before the DAG layering proposals are ever evaluated.
  let seedIndex=0;
  for(const positions of sequenceSeeds(graph,spacing)){
    if(searchBudgetReached()||report.structures>=12)break;
+   options.onProgress?.({stage:"结构化种子路由",generation:0,generations,evaluated,checked,proxyScore:Number.POSITIVE_INFINITY,exactCrossings:null,elapsedMs:performance.now()-started});
    report.structures++;checked++;
-   let trial=routeGpuCandidateWithPortSides(graph,positions,spacing,baseOrders,{},routeDiagnostics,4,{},undefined,true);
+   let trial=routeGpuCandidateWithPortSides(graph,positions,spacing,baseOrders,{},routeDiagnostics,1,{},["longest-first"],true);
    if(trial&&(!trial.hard.ok||!trial.nodesOutsideGroups||!trial.routesClearOfNodes)&&trial.laneViolationRoutes.length>0&&repairBudget>0){
      repairBudget--;checked++;
      const repaired=routeGpuCandidate(graph,positions,spacing,baseOrders,routeDiagnostics,trial.sides);
@@ -391,10 +400,14 @@ export async function layoutFreePortGraphGpu(inputGraph:FreePortGraph,options:Op
    if(valid(trial))archive.add(trial);
    if(valid(trial)&&(!best||rank(trial,spacing)<rank(best,spacing)))publish(trial,"序列对结构压缩");
  }
+ const maxTopologyPlacements=Math.max(0,Math.floor(options.maxTopologyPlacements??Number.POSITIVE_INFINITY));
+ let topologyEvaluated=0;
  for (const placement of topologyPlacements(graph, spacing)) {
-   if (searchBudgetReached()) break;
+   if (searchBudgetReached() || topologyEvaluated>=maxTopologyPlacements) break;
+   topologyEvaluated++;
+   options.onProgress?.({stage:`拓扑布局路由 ${topologyEvaluated}/${maxTopologyPlacements}`,generation:0,generations,evaluated,checked,proxyScore:Number.POSITIVE_INFINITY,exactCrossings:null,elapsedMs:performance.now()-started});
    checked++;
-   const candidate = routeGpuCandidateWithPortSides(graph, placement.positions, spacing, placement.orders, placement.sides, routeDiagnostics);
+   const candidate = routeGpuCandidateWithPortSides(graph, placement.positions, spacing, placement.orders, placement.sides, routeDiagnostics, 1, {}, ["longest-first"]);
    if (candidate?.hard.ok && candidate.nodesOutsideGroups && candidate.routesClearOfNodes) publish(candidate, "拓扑分层与折返排列");
    else if (candidate !== null && candidate.laneViolationRoutes.length <= 3 && repairBudget > 0) {
      repairBudget--;
@@ -417,7 +430,7 @@ export async function layoutFreePortGraphGpu(inputGraph:FreePortGraph,options:Op
  for (const {positions,sides,orders} of fanoutBanks(graph,spacing)) {
    if (searchBudgetReached() || (best && (best as Candidate).crossings === 0)) break;
    checked++;
-   const trial = routeGpuCandidateWithPortSides(graph,positions,spacing,orders,sides,routeDiagnostics,1,{},undefined,true);
+   const trial = routeGpuCandidateWithPortSides(graph,positions,spacing,orders,sides,routeDiagnostics,1,{},["longest-first"],true);
    if (valid(trial)) publish(trial,"依赖折叠与通道分配");
  }
 
@@ -436,7 +449,9 @@ export async function layoutFreePortGraphGpu(inputGraph:FreePortGraph,options:Op
    // Hard position constraints are enforced inside the GPU scorer. Only
    // feasible candidates consume the expensive exact-route budget.
    const feasibleIndices=Array.from({length:population},(_,i)=>i).filter(i=>batch.valid[i]===1).sort((a,b)=>batch.scores[a]-batch.scores[b]);gpuFeasibleCandidates+=feasibleIndices.length;const top=feasibleIndices.slice(0,finalists);if(batch.valid[0]===1&&!top.includes(0)){if(top.length>=finalists)top[top.length-1]=0;else top.push(0);}top.sort((a,b)=>batch.scores[a]-batch.scores[b]);let generationBest:Candidate|null=null;
-   for(const ci of top){if(searchBudgetReached()){optimizationStopped=true;break;}const positions=candidatePositions(base,graph.nodes.length,ci,seed,sigma,nodeIds,center);checked++;const candidate:Candidate|null=best ? routeGpuCandidateWithPortSides(graph,positions,spacing,baseOrders,{},routeDiagnostics) : routeGpuCandidate(graph,positions,spacing,baseOrders,routeDiagnostics);if(!candidate)continue;exactRoutedCandidates++;archive.add(candidate);if(!generationBest||rank(candidate,spacing)<rank(generationBest,spacing))generationBest=candidate;}
+   options.onProgress?.({stage:`第 ${generation+1} 代候选评分完成`,generation:generation+1,generations,evaluated,checked,proxyScore:top.length?batch.scores[top[0]]:Number.POSITIVE_INFINITY,exactCrossings:best?.crossings??null,elapsedMs:performance.now()-started});
+   let routeIndex=0;
+   for(const ci of top){if(searchBudgetReached()){optimizationStopped=true;break;}routeIndex++;const positions=candidatePositions(base,graph.nodes.length,ci,seed,sigma,nodeIds,center);checked++;options.onProgress?.({stage:`第 ${generation+1} 代精确候选路由 ${routeIndex}/${top.length}`,generation:generation+1,generations,evaluated,checked,proxyScore:batch.scores[ci],exactCrossings:best?.crossings??null,elapsedMs:performance.now()-started});const candidate:Candidate|null=best ? routeGpuCandidateWithPortSides(graph,positions,spacing,baseOrders,{},routeDiagnostics) : routeGpuCandidate(graph,positions,spacing,baseOrders,routeDiagnostics);if(!candidate)continue;exactRoutedCandidates++;archive.add(candidate);if(!generationBest||rank(candidate,spacing)<rank(generationBest,spacing))generationBest=candidate;}
    // Search movable ports once on the best routed arrangement, instead of
    // repeating the same neighborhood for every retained generation.
    if(valid(generationBest)&&(!best||rank(generationBest,spacing)<rank(best,spacing))){best=generationBest;publish(generationBest,"位置搜索");}

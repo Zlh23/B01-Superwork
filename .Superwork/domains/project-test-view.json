@@ -3,87 +3,136 @@
   "environmentId": "frontend",
   "name": "ProjectTestView",
   "intro": "呈现项目测试结果、层级目录与文档结构诊断，让人快速定位测试范围和失败证据。",
-  "data": [],
-  "features": [
+  "components": [
     {
-      "id": "project-test-hierarchy",
-      "title": "项目测试层级与证据呈现",
-      "sections": [
+      "id": "project-test-view-component",
+      "title": "TestWindow",
+      "sourceDirectory": "Frontend/src/ProjectTestView/TestWindow",
+      "data": [],
+      "features": [
         {
-          "title": "选中项测试",
-          "contentMarkdown": "阅读器只列出当前 Feature 或 Interface 直接拥有的测试。卡片显示名称、判定方式与状态。展开显示步骤、预期、实际输出、Run ID、时间及复核证据。工作台持续订阅测试状态更新，无需重新选择 Feature。Feature 可点击标题控件右上角显示状态点。失败显示红点并优先于其他状态；没有失败但存在未运行、过期或待复核测试时显示黄点；全部当前通过或未拥有测试时不显示状态点。"
-        },
-        {
-          "title": "项目汇总",
-          "contentMarkdown": "项目测试窗按归属分组，可筛选通过、失败、待复核与未运行，过期证据独立标识。"
+          "id": "test-evidence-view",
+          "title": "测试证据查看",
+          "sections": [
+            {
+              "title": "用途",
+              "contentMarkdown": "在测试窗口与详情中浏览测试结果和归属。"
+            },
+            {
+              "title": "交互",
+              "contentMarkdown": "选择测试项查看执行信息，在文档详情中查找关联的测试。"
+            }
+          ]
         }
-      ]
-    }
-  ],
-  "interfaces": [
+      ],
+      "functions": [
+        {
+          "id": "test-window-component",
+          "title": "测试窗口",
+          "subtitle": "TestWindow(props)",
+          "descriptionMarkdown": "## 描述\nProjectTestView 提供测试结果浮层及文档结构诊断视图；WorkspaceLayout 负责打开窗口并提供项目快照、测试状态版本和关闭回调。本接口包含被 WorkspaceLayout 直接调用的测试树与诊断规则能力。",
+          "operations": [
+            {
+              "name": "TestWindow(props)",
+              "input": "TestWindowProps",
+              "output": "ReactElement",
+              "description": "显示项目测试记录、分层状态树和详细诊断。",
+              "inputExample": "<TestWindow projectKey=\"B01-Superwork\" projectId=\"B01-Superwork\" projectName=\"B01 Superwork\" environments={environments} domains={domains} testRunsRevision={7} onClose={close} />",
+              "outputExample": "<section aria-label=\"项目测试\"><TestTree /><RunDetails /></section>"
+            },
+            {
+              "name": "buildTestTree",
+              "input": "(projectId, projectName, environments, domains, cases, owners?: ReadonlyMap<string, TestOwner>)",
+              "output": "TestTreeNode",
+              "description": "将测试行放在其归属的 Feature 或 Interface 下，项目、环境和 Domain 节点用于汇总。",
+              "inputExample": "buildTestTree(projectId, projectName, environments, domains, cases, owners)",
+              "outputExample": "{ kind: \"project\", children: environmentNodes }"
+            },
+            {
+              "name": "testStatusCounts",
+              "input": "(projectId, environments, domains, cases)",
+              "output": "TestStatusCounts",
+              "description": "统计项目或选定测试范围内通过、失败、待复核、未运行数量。",
+              "inputExample": "testStatusCounts(projectId, environments, domains, cases)",
+              "outputExample": "{ passed: 8, failed: 1, review: 0, untested: 3 }"
+            },
+            {
+              "name": "testTreeNodeCounts",
+              "input": "(node, allCases)",
+              "output": "TestStatusCounts",
+              "description": "统计测试树节点及其子节点的测试结果。",
+              "inputExample": "testTreeNodeCounts(node, cases)",
+              "outputExample": "{ passed: 2, failed: 0, review: 0, untested: 1 }"
+            },
+            {
+              "name": "buildDocumentDiagnostics",
+              "input": "(errors: string[], warnings: string[])",
+              "output": "DocumentDiagnostic[]",
+              "description": "将文档校验错误和警告转成带稳定规则归属的诊断列表。",
+              "inputExample": "buildDocumentDiagnostics(errors, warnings)",
+              "outputExample": "[{ id: \"error:0:缺少 Environment\", severity: \"error\", message: \"缺少 Environment\" }]"
+            },
+            {
+              "name": "documentStructureRules",
+              "input": "DocumentStructureRule[]",
+              "output": "readonly DocumentStructureRule[]",
+              "description": "提供文档结构诊断分类、说明和匹配规则，供诊断树构建。",
+              "inputExample": "documentStructureRules.map(rule => rule.id)",
+              "outputExample": "[{ id: \"interface-binding\", title: \"Interface 绑定\" }]"
+            },
+            {
+              "name": "ruleForDiagnostic",
+              "input": "(message: string)",
+              "output": "DocumentStructureRule",
+              "description": "将一条诊断归到对应的文档结构规则。",
+              "inputExample": "ruleForDiagnostic(\"项目图 Interface 定义缺失\")",
+              "outputExample": "{ id: \"interface-binding\", title: \"Interface 定义与项目图绑定\", ... }"
+            }
+          ]
+        }
+      ],
+      "intro": "显示测试窗口、单项证据和文档关联测试。"
+    },
     {
-      "id": "test-window-component",
-      "title": "测试窗口",
-      "subtitle": "TestWindow(props)",
-      "descriptionMarkdown": "## 描述\nProjectTestView 提供测试结果浮层及文档结构诊断视图；WorkspaceLayout 负责打开窗口并提供项目快照、测试状态版本和关闭回调。本接口包含被 WorkspaceLayout 直接调用的测试树与诊断规则能力。",
-      "operations": [
+      "id": "test-tree",
+      "title": "TestTree",
+      "sourceDirectory": "Frontend/src/ProjectTestView/TestTree",
+      "data": [],
+      "features": [
         {
-          "name": "TestWindow(props)",
-          "input": "TestWindowProps",
-          "output": "ReactElement",
-          "description": "显示项目测试记录、分层状态树和详细诊断。",
-          "inputExample": "<TestWindow projectKey=\"B01-Superwork\" projectId=\"B01-Superwork\" projectName=\"B01 Superwork\" environments={environments} domains={domains} testRunsRevision={7} onClose={close} />",
-          "outputExample": "<section aria-label=\"项目测试\"><TestTree /><RunDetails /></section>"
-        },
-        {
-          "name": "buildTestTree",
-          "input": "(projectId, projectName, environments, domains, cases, owners?: ReadonlyMap<string, TestOwner>)",
-          "output": "TestTreeNode",
-          "description": "将测试行放在其归属的 Feature 或 Interface 下，项目、环境和 Domain 节点用于汇总。",
-          "inputExample": "buildTestTree(projectId, projectName, environments, domains, cases, owners)",
-          "outputExample": "{ kind: \"project\", children: environmentNodes }"
-        },
-        {
-          "name": "testStatusCounts",
-          "input": "(projectId, environments, domains, cases)",
-          "output": "TestStatusCounts",
-          "description": "统计项目或选定测试范围内通过、失败、待复核、未运行数量。",
-          "inputExample": "testStatusCounts(projectId, environments, domains, cases)",
-          "outputExample": "{ passed: 8, failed: 1, review: 0, untested: 3 }"
-        },
-        {
-          "name": "testTreeNodeCounts",
-          "input": "(node, allCases)",
-          "output": "TestStatusCounts",
-          "description": "统计测试树节点及其子节点的测试结果。",
-          "inputExample": "testTreeNodeCounts(node, cases)",
-          "outputExample": "{ passed: 2, failed: 0, review: 0, untested: 1 }"
-        },
-        {
-          "name": "buildDocumentDiagnostics",
-          "input": "(errors: string[], warnings: string[])",
-          "output": "DocumentDiagnostic[]",
-          "description": "将文档校验错误和警告转成带稳定规则归属的诊断列表。",
-          "inputExample": "buildDocumentDiagnostics(errors, warnings)",
-          "outputExample": "[{ id: \"error:0:缺少 Environment\", severity: \"error\", message: \"缺少 Environment\" }]"
-        },
-        {
-          "name": "documentStructureRules",
-          "input": "DocumentStructureRule[]",
-          "output": "readonly DocumentStructureRule[]",
-          "description": "提供文档结构诊断分类、说明和匹配规则，供诊断树构建。",
-          "inputExample": "documentStructureRules.map(rule => rule.id)",
-          "outputExample": "[{ id: \"interface-binding\", title: \"Interface 绑定\" }]"
-        },
-        {
-          "name": "ruleForDiagnostic",
-          "input": "(message: string)",
-          "output": "DocumentStructureRule",
-          "description": "将一条诊断归到对应的文档结构规则。",
-          "inputExample": "ruleForDiagnostic(\"项目图 Interface 定义缺失\")",
-          "outputExample": "{ id: \"interface-binding\", title: \"Interface 定义与项目图绑定\", ... }"
+          "id": "project-test-hierarchy",
+          "title": "项目测试层级与证据呈现",
+          "sections": [
+            {
+              "title": "选中项测试",
+              "contentMarkdown": "阅读器只列出当前 Feature 或 Interface 直接拥有的测试。卡片显示名称、判定方式与状态。展开显示步骤、预期、实际输出、Run ID、时间及复核证据。工作台持续订阅测试状态更新，无需重新选择 Feature。Feature 可点击标题控件右上角显示状态点。失败显示红点并优先于其他状态；没有失败但存在未运行、过期或待复核测试时显示黄点；全部当前通过或未拥有测试时不显示状态点。"
+            },
+            {
+              "title": "项目汇总",
+              "contentMarkdown": "项目测试窗按归属分组，可筛选通过、失败、待复核与未运行，过期证据独立标识。"
+            }
+          ]
         }
-      ]
+      ],
+      "functions": [
+        {
+          "id": "test-tree-build",
+          "title": "测试树",
+          "subtitle": "buildTestTree",
+          "descriptionMarkdown": "## 描述\n按层级组合测试用例",
+          "operations": [
+            {
+              "name": "buildTestTree",
+              "input": "projectId, projectName, environments, domains, cases",
+              "output": "TestTreeNode",
+              "description": "按层级组合测试用例",
+              "inputExample": "id, name, [], [], []",
+              "outputExample": "{children:[]}"
+            }
+          ]
+        }
+      ],
+      "intro": "构造层级测试树，计算状态数量和导航徽标。"
     }
   ]
 }

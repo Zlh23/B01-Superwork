@@ -1,4 +1,4 @@
-import { loadQueuedSuperworkProject } from "../../../ProjectData/documentWriteService";
+import { loadQueuedSuperworkProject } from "../../../ProjectData/ProjectService/documentWriteService";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";

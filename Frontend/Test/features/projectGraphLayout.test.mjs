@@ -1,31 +1,33 @@
 import assert from "node:assert/strict";
+import test from "node:test";
 import { readFile } from "node:fs/promises";
 import { FREE_PORT_LAYOUT_ALGORITHM, freePortLayoutCacheKey, freePortLayoutSnapshotKey } from "@a04/algorithm";
 import { superworkTest } from "../testKit.mjs";
-import { environmentFreePortGraph } from "../../src/ProjectExplorer/graphAdapters/environmentFreePortGraph.ts";
-import { projectFreePortGraph } from "../../src/ProjectExplorer/graphAdapters/projectFreePortGraph.ts";
-import { loadSuperworkProject } from "../../../Backend/src/ProjectData/localWorkspaceData.ts";
+import { environmentFreePortGraph } from "../../src/ProjectExplorer/RelationshipGraphs/graphAdapters/environmentFreePortGraph.ts";
+import { projectFreePortGraph } from "../../src/ProjectExplorer/RelationshipGraphs/graphAdapters/projectFreePortGraph.ts";
+import { componentFreePortGraph } from "../../src/ProjectExplorer/RelationshipGraphs/graphAdapters/componentFreePortGraph.ts";
+import { loadSuperworkProject } from "../../../Backend/src/ProjectData/ProjectStorage/localWorkspaceData.ts";
+import {
+  componentFreePortGraph as backendComponentFreePortGraph,
+  environmentFreePortGraph as backendEnvironmentFreePortGraph,
+  projectFreePortGraph as backendProjectFreePortGraph,
+} from "../../../Backend/src/ProjectData/GraphLayout/freePortGraphInput.ts";
+import { fileURLToPath } from "node:url";
 
-const fixture = JSON.parse(await readFile(new URL("../fixtures/environment-interface-order-019.json", import.meta.url), "utf8"));
+const fixture = JSON.parse(await readFile(new URL("../fixtures/environment-component-function-graph.json", import.meta.url), "utf8"));
+const projectRoot = fileURLToPath(new URL("../../../", import.meta.url));
 
 superworkTest(
   {
     testId: "test-domain-project-explorer",
     targetIds: ["project-explorer"],
     requiresReview: false,
-    expectedOutput: "B01 将当前 Environment 的 Domain、Interface、调用关系与边界 peer 适配为 A04 FreePortGraph，未连接 Interface 也保留为可见 Port。",
+      expectedOutput: "B01 将 Environment 内的 Domain 关系聚合为 A04 NodeEdge 图，不在 Environment 概览展示 Function Port。",
   },
   import.meta.url,
-  "Environment 图适配保留 Domain、未连接 Interface 与一对多目标",
+  "Environment 图适配从 Component Function 图生成 Domain 投影",
   async () => {
     const project = structuredClone(fixture);
-    project.interfaces.push({
-      interfaceId: "unconnected-project-explorer-port",
-      definitionDomainId: "project-explorer",
-      title: "未连接的组件接口",
-      name: "无调用方",
-    });
-
     const model = environmentFreePortGraph(project, "frontend");
     assert.deepEqual(model.graph.containerGroups, [{ id: "frontend", label: "Frontend" }]);
     assert.deepEqual(model.graph.nodes.filter(node => node.containerGroupId === "frontend").map(node => node.id), [
@@ -34,39 +36,55 @@ superworkTest(
       "domain:workspace-layout",
     ]);
 
-    const owner = model.graph.nodes.find(node => node.id === "domain:project-explorer");
-    const unusedPort = owner.groups.flatMap(group => group.portIds.map(portId => ({ portId, label: group.portLabels?.[portId] })))
-      .find(port => port.label === "未连接的组件接口");
-    assert.ok(unusedPort, "an unused declared Interface remains visible as an output Port");
-    assert.equal(model.portInterfaces.get(unusedPort.portId), "unconnected-project-explorer-port");
-    assert.ok(!model.graph.edges.some(edge => edge.sourcePortId === unusedPort.portId || edge.targetPortId === unusedPort.portId),
-      "an unconnected Interface does not gain a fabricated relationship");
-
-    const backendFanout = model.graph.edges.find(edge => edge.id.startsWith("fanout:")
-      && edge.label === "Frontend–Backend HTTP API");
-    assert.equal(backendFanout.targetPortIds.length, 2, "the two real Backend callers remain targets of one logical fan-out Edge");
+    assert.ok(model.graph.nodes.every(node => node.groups.length === 0), "Environment nodes do not expose Function Ports");
+    assert.ok(model.graph.edges.every(edge => "sourceNodeId" in edge), "Environment relations connect Domain/peer nodes directly");
+    const backendRelation = model.graph.edges.find(edge => edge.sourceNodeId === "domain:project-explorer"
+      && edge.targetNodeId === "domain:workspace-layout");
+    assert.ok(backendRelation, "the actual cross-Domain dependency remains visible after aggregation");
     assert.deepEqual(model.nodeSelections.get("domain:workspace-layout"), { kind: "domain", id: "workspace-layout" });
   },
 );
+
+test("Component 前端适配与 Backend 布局输入保持一致", async () => {
+  const snapshot = await loadSuperworkProject({ root: projectRoot, includeSourceLineCounts: false });
+  for (const domain of snapshot.environments.flatMap(environment => environment.domains)) {
+    assert.deepEqual(
+      componentFreePortGraph(snapshot.project.projectGraph, domain.id),
+      backendComponentFreePortGraph(snapshot.project.projectGraph, domain.id),
+      domain.id,
+    );
+  }
+  for (const environment of snapshot.environments) {
+    assert.deepEqual(
+      environmentFreePortGraph(snapshot.project.projectGraph, environment.id).graph,
+      backendEnvironmentFreePortGraph(snapshot.project.projectGraph, environment.id),
+      `environment:${environment.id}`,
+    );
+  }
+  assert.deepEqual(
+    projectFreePortGraph(snapshot.project.projectGraph).graph,
+    backendProjectFreePortGraph(snapshot.project.projectGraph),
+    "project",
+  );
+});
 
 superworkTest(
   {
     testId: "test-project-explorer-external-interface-adapter",
     targetIds: ["project-explorer"],
     requiresReview: false,
-    expectedOutput: "Environment 图只显示相关外部 Environment 与其真实 Interface Port，并保留本地 Interface 选择映射。",
+  expectedOutput: "Environment 图将外部 Function 调用折叠为 peer Environment 与 Domain 之间的 NodeEdge。",
   },
   import.meta.url,
-  "外部服务以真实 Port 接入 Environment 图",
+  "外部服务以聚合关系接入 Environment 图",
   async () => {
     const model = environmentFreePortGraph(fixture, "agent");
     const peer = model.graph.nodes.find(node => node.id === "peer-external-environment:codex-cli-app-server");
     assert.equal(peer?.label, "Codex CLI app-server");
     assert.equal(peer.containerGroupId, undefined, "external peers remain outside the current Environment Group");
-    const port = peer.groups.flatMap(group => group.portIds)[0];
-    assert.equal(model.portInterfaces.get(port), "codex-cli-app-server");
+    assert.deepEqual(peer.groups, [], "external Environment nodes do not expose Function Ports");
     assert.equal(model.nodeSelections.has(peer.id), false, "an external Environment is not mapped to an internal Environment selector");
-    assert.ok(model.graph.edges.some(edge => edge.sourcePortId === port), "the declared external Interface Port is used by its real communication Edge");
+    assert.ok(model.graph.edges.some(edge => edge.sourceNodeId === peer.id), "the declared external Function is represented by an aggregated NodeEdge");
   },
 );
 
@@ -75,7 +93,7 @@ superworkTest(
     testId: "test-project-explorer-project-graph-derivation",
     targetIds: ["project-explorer"],
     requiresReview: false,
-    expectedOutput: "项目图由 Environment 图适配结果推导为 Environment 间 Node-to-Node 关系，不保存或渲染独立 Interface/Port 数据。",
+    expectedOutput: "项目图由 Environment 图适配结果推导为 Environment 间 Node-to-Node 关系。",
   },
   import.meta.url,
   "项目图从 Environment 图派生环境节点与关系",
@@ -121,6 +139,10 @@ superworkTest(
       }
       assert.equal(body.snapshot?.key, snapshotKey, `${label} persisted snapshot must match the Algorithm B graph input`);
       assert.equal(body.status?.key, cacheKey, `${label} cache state must match the shared versioned cache identity`);
+      for (const node of graph.nodes) for (const group of node.groups) for (const portId of group.portIds) {
+        const point = body.snapshot?.result?.optimized?.ports?.[portId];
+        assert.ok(point && Number.isFinite(point.x) && Number.isFinite(point.y), `${label} layout must include finite geometry for Port ${portId}`);
+      }
       const geometry = body.snapshot?.result?.optimized?.geometryChecks;
 
       assert.ok(geometry, `${label} Algorithm B must return hard-geometry diagnostics`);

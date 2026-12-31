@@ -1,5 +1,5 @@
-import { createProjectsCatalogWatcher, resolveProjectDirectory } from "../../../../ProjectData/localWorkspaceData";
-import { subscribeProjectRealtimeEvents } from "../../../../ProjectData/projectEventHub";
+import { createProjectsCatalogWatcher, resolveProjectDirectory } from "../../../../ProjectData/ProjectStorage/localWorkspaceData";
+import { subscribeProjectRealtimeEvents } from "../../../../ProjectData/ProjectStorage/projectEventHub";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";

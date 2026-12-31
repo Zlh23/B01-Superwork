@@ -13,6 +13,12 @@
         "title": "GitHub 项目自动发现",
         "details": "直接从 GitHub 发现 Superwork 项目，按仓库名分组，本地优先。",
         "status": "current"
+      },
+      {
+        "id": "component-intro-contract",
+        "title": "完善 Component 简介契约",
+        "details": "确保每个 Component 都有独立简介，并覆盖持久化、MCP 读取与更新、搜索、界面展示和旧 schema 迁移。",
+        "status": "current"
       }
     ]
   },
@@ -23,7 +29,8 @@
       "overview": "alpha-2.10 已发布。alpha-2.11 完成全项目未运行与过期测试自动复测、测试状态层级呈现、文档比较修复、Feature Prototype 特殊测试，以及普通里程碑默认存档到 main。",
       "milestoneIds": [
         "merge-project-tests-into-guide",
-        "shared-project-catalog"
+        "shared-project-catalog",
+        "component-intro-contract"
       ],
       "tasks": [
         {
@@ -92,6 +99,90 @@
           "acceptanceEvidence": [
             "分页、非项目过滤、SSH 异名本地优先、首字母分组、断网保留和刷新通知测试通过。GitHub 实查当前 9 个自有仓库中 4 个默认分支含项目清单，均匹配本地；运行服务列出 8 个本地项目。新 Codex 会话加载 21 个工具并成功查询任务，23 个 Skill 与源一致。首次 4d13b943-4791-4192-b3f5-62bbae79184e 通过 17/20，刷新服务并隔离分页样本后 639ee869-b878-43cb-99e6-4ec201e43b45 通过 3/3。",
             "任务测试全部通过。Run ID 9cd63118-7564-4b76-bea0-119cbaba0f4e"
+          ]
+        },
+        {
+          "id": "require-component-introduction",
+          "title": "强制并验证 Component 简介",
+          "details": "Component 创建或更新必须保存非空的组件级简介。直接读取、项目搜索和组件详情页都应呈现该简介。schema v8 Domain 迁移创建唯一 Component 并沿用 Domain 简介，不丢失或复制旧 Data/Feature/Function。",
+          "milestoneIds": [
+            "component-intro-contract"
+          ],
+          "acceptanceCriteria": [
+            "schema v9 Component 必须有非空 intro；MCP 新建和更新路径校验并持久化简介，缺失或空白简介被拒绝。",
+            "read_entity(component) 与 search_project 能读到并命中 Component 简介；Component 详情 UI 显示当前简介并支持比较视图。",
+            "schema v8 Domain 迁移为其生成一个具名 Component，并使用旧 Domain 简介作为初始 Component 简介；保留 Data、Feature、Function 的 ID 与内容，不重复归属。",
+            "回归测试覆盖创建、编辑、读取、搜索、UI 渲染和 v8 迁移；项目诊断无悬空引用或重复归属。",
+            "全项目 selection=unfinished 测试通过，任务完成时的登记测试再次通过。"
+          ],
+          "status": "completed",
+          "relatedDocuments": [
+            {
+              "kind": "domain",
+              "id": "project-data"
+            },
+            {
+              "kind": "domain",
+              "id": "project-explorer"
+            }
+          ],
+          "testTargets": [
+            {
+              "kind": "domain",
+              "id": "project-data"
+            },
+            {
+              "kind": "domain",
+              "id": "project-explorer"
+            },
+            {
+              "kind": "domain",
+              "id": "workspace-layout"
+            }
+          ],
+          "acceptanceEvidence": [
+            "任务测试全部通过。Run ID 9f0ee2d5-40b6-480e-b1b4-aecdf97e1e73"
+          ]
+        },
+        {
+          "id": "component-scoped-task-tests",
+          "title": "支持 Component 级任务测试范围",
+          "details": "Roadmap 任务可以把测试范围精确到 Component；完成任务时只执行该 Component 自身、所属 Feature 与提供 Function 的登记测试。",
+          "milestoneIds": [
+            "component-intro-contract"
+          ],
+          "acceptanceCriteria": [
+            "Launch Plan testTargets schema 接受稳定 Component ID，Component 不存在时拒绝保存。",
+            "任务测试选择按 Component 所有者过滤，并包含该 Component 的 Feature 和提供 Function 测试；同 Domain 的其他 Component 测试不进入范围。",
+            "任务 relatedDocuments 可以引用 Component；不存在的 Component 引用被拒绝。",
+            "任务完成流程能针对 Component 目标执行非空登记测试，正常保存 Run ID。",
+            "自动化回归覆盖有效与无效 Component、兄弟 Component 隔离、Feature 和 Function 所有者选择。"
+          ],
+          "status": "completed",
+          "relatedDocuments": [
+            {
+              "kind": "component",
+              "domainId": "project-data",
+              "id": "project-storage"
+            },
+            {
+              "kind": "component",
+              "domainId": "project-data",
+              "id": "version-planning"
+            }
+          ],
+          "testTargets": [
+            {
+              "kind": "component",
+              "id": "project-storage"
+            },
+            {
+              "kind": "component",
+              "id": "version-planning"
+            }
+          ],
+          "acceptanceEvidence": [
+            "任务测试全部通过。Run ID d58b4737-c66d-48a7-91d0-d92b0b4e0f1a"
           ]
         }
       ]

@@ -1,11 +1,15 @@
 import { createServer, type IncomingMessage } from "node:http";
-import { discoverGitHubProjects } from "./ProjectData/githubProjects";
-import { startDiagnostics, stopDiagnostics } from "./ProjectValidation/devConsole";
+import { discoverGitHubProjects } from "./ProjectData/ProjectStorage/githubProjects";
+import { startDiagnostics, stopDiagnostics } from "./ProjectValidation/TestRunner/devConsole";
 import { RPCHandler } from "@orpc/server/fetch";
 import { router } from "./orpcRouter";
 import { Readable } from "node:stream";
 import { GET as getMcp, POST as postMcp, DELETE as deleteMcp } from "./http/routes/mcp/route";
-import { startFreePortLayoutService, stopFreePortLayoutService } from "./ProjectData/freePortLayoutService";
+import { startFreePortLayoutService, stopFreePortLayoutService } from "./ProjectData/GraphLayout/freePortLayoutService";
+import { readProjectRoadmap } from "./ProjectData/VersionManagement/roadmapService";
+import { configurePlannedReleaseTagReader } from "./ProjectValidation/TestRunner/testRunService";
+
+configurePlannedReleaseTagReader(async projectKey => (await readProjectRoadmap(projectKey)).document.launchPlans.current.tag ?? null);
 
 type Handler = (request: Request) => Response | Promise<Response>;
 const handlers: Record<string, Partial<Record<string, Handler>>> = {
@@ -79,9 +83,11 @@ const server = createServer(async (incoming, outgoing) => {
     outgoing.end(JSON.stringify({ error: message }));
   }
 });
-server.requestTimeout = 330_000;
-server.headersTimeout = 331_000;
-server.timeout = 330_000;
+// Leave headroom above the 2 hour persisted maximum test-run timeout so an
+// awaited MCP acceptance/release call can finish and store its report.
+server.requestTimeout = 7_260_000;
+server.headersTimeout = 7_261_000;
+server.timeout = 7_260_000;
 
 server.listen(port, host, () => {
   process.stdout.write(`[backend] listening on http://${host}:${port}\n`);

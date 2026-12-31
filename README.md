@@ -16,11 +16,11 @@ Open <http://127.0.0.1:9664>. The Frontend coordinator starts or reuses the Back
 
 ## Install the project Skills
 
-The source of truth for this repository's Skills is `Agent/src/AgentSkills/<skill-id>/SKILL.md`. Codex discovers user Skills from `~/.agents/skills/` and project Skills from `.agents/skills/`. To install all B01 Skills for the current user:
+Flow Skills live in `Agent/src/AgentSkills/WorkflowRouter/<skill-id>/SKILL.md`. The source of truth for this repository's Skills is `Agent/src/AgentSkills/SkillCatalog/<skill-id>/SKILL.md`. Codex discovers user Skills from `~/.agents/skills/` and project Skills from `.agents/skills/`. To install all B01 Skills for the current user:
 
 ```bash
 mkdir -p "$HOME/.agents/skills"
-cp -R Agent/src/AgentSkills/. "$HOME/.agents/skills/"
+cp -R Agent/src/AgentSkills/WorkflowRouter/. Agent/src/AgentSkills/SkillCatalog/. "$HOME/.agents/skills/"
 ```
 
 To install them only for this checkout, use `mkdir -p .agents/skills` and copy the same source contents there instead. Start a new Codex session after installing Skills so it can discover them.

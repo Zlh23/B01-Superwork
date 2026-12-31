@@ -1,19 +1,21 @@
 import { createMcpHandler } from "mcp-handler";
-import { registerDiagnostics } from "../../../ProjectValidation/devConsole";
-import { assertLocalhostMcpRequest } from "../../../ProjectData/localhostGuard";
-import { registerSuperworkMcpTools } from "../../../ProjectData/superworkMcp";
-import { registerProjectRoadmapMcpTools } from "../../../ProjectData/roadmapMcp";
-import { registerProjectValidationTestTools } from "../../../ProjectValidation/testMcp";
+import { registerDiagnostics } from "../../../ProjectValidation/TestRunner/devConsole";
+import { assertLocalhostMcpRequest } from "../../../ProjectData/ProjectService/localhostGuard";
+import { registerSuperworkMcpTools } from "../../../ProjectData/ProjectService/superworkMcp";
+import { registerProjectRoadmapMcpTools } from "../../../ApplicationComposition/McpComposition/roadmapMcp";
+import { registerProjectValidationTestTools } from "../../../ProjectValidation/TestRunner/testMcp";
+import { resolveRoadmapTestIds } from "../../../ProjectData/VersionManagement/roadmapTestSelection";
+import { runAcceptanceGate, runTaskAcceptanceGate } from "../../../ProjectValidation/TestRunner/testRunService";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
-export const maxDuration = 300;
+export const maxDuration = 7_260;
 
 const mcpHandler = createMcpHandler(
   async server => {
     registerSuperworkMcpTools(server);
-    registerProjectRoadmapMcpTools(server);
-    registerProjectValidationTestTools(server);
+    registerProjectRoadmapMcpTools(server, { runAcceptanceGate, runTaskAcceptanceGate });
+    registerProjectValidationTestTools(server, resolveRoadmapTestIds);
     registerDiagnostics(server);
   },
   {

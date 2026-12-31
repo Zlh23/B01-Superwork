@@ -5,8 +5,8 @@ import os from "node:os";
 import path from "node:path";
 import { promisify } from "node:util";
 import test from "node:test";
-import { clearProjectSearchCachesForTests, decisionSources, searchProject } from "../../../Backend/src/ProjectData/projectSearch.ts";
-import { loadSuperworkProject } from "../../../Backend/src/ProjectData/localWorkspaceData.ts";
+import { clearProjectSearchCachesForTests, decisionSources, searchProject } from "../../../Backend/src/ProjectData/ProjectService/projectSearch.ts";
+import { loadSuperworkProject } from "../../../Backend/src/ProjectData/ProjectStorage/localWorkspaceData.ts";
 import { createTestSnakeProject } from "../support/test-snake-project.mjs";
 
 const execFileAsync = promisify(execFile);
@@ -88,6 +88,10 @@ test("关键词搜索支持层级过滤、Tag 计划和源码路径，但不索�
   assert.equal(feature.truncated, true);
   const chinese = await searchProject({ projectKey: "fixture", query: "棋盘绘制", types: ["feature"], scope: { kind: "domain", id: "snake-game-ui" } });
   assert.ok(chinese.results.some(result => result.id === "snake-ui-canvas"), "Chinese bigram matching locates documented Features");
+
+  const componentIntro = await searchProject({ projectKey: "fixture", query: "test fixture domain", types: ["component"], scope: { kind: "domain", id: "snake-game-ui" } });
+  assert.equal(componentIntro.results[0]?.id, "snake-game-ui-component", "Component introductions are searchable after legacy migration");
+  assert.equal(componentIntro.results[0]?.matchedField, "introduction");
 
   const source = await searchProject({ projectKey: "fixture", query: "app.js", types: ["source"], scope: { kind: "domain", id: "snake-game-ui" } });
   assert.ok(source.results.some(result => result.id === "Frontend/src/SnakeGameUI/app.js"));

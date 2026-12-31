@@ -11,7 +11,7 @@ const projectKey = process.env.SUPERWORK_PROJECT_KEY || path.basename(projectRoo
 process.env.TSX_TSCONFIG_PATH = path.join(environmentRoot, "tsconfig.json");
 const { register } = await import("tsx/esm/api");
 register();
-const { captureTestSourceFingerprints } = await import("../../Backend/src/ProjectValidation/testSourceState.ts");
+const { captureTestSourceFingerprints } = await import("../../Backend/src/ProjectValidation/TestEvidence/testSourceState.ts");
 const { createBackendClient } = await import("../src/orpc/client.ts");
 const sourceState = await captureTestSourceFingerprints(projectKey);
 const runId = process.env.SUPERWORK_TEST_RUN_ID || randomUUID();

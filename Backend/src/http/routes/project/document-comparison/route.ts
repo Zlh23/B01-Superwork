@@ -1,5 +1,5 @@
-import { readPreviousProjectDocumentSnapshot, readProjectDocumentSnapshotAtTag } from "../../../../ProjectData/projectDocumentComparison";
-import { readProjectRoadmap } from "../../../../ProjectData/roadmapService";
+import { readPreviousProjectDocumentSnapshot, readProjectDocumentSnapshotAtTag } from "../../../../ProjectData/VersionManagement/projectDocumentComparison";
+import { readProjectRoadmap } from "../../../../ProjectData/VersionManagement/roadmapService";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";

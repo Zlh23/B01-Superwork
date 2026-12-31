@@ -4,13 +4,13 @@ import { readFileSync } from "node:fs";
 import React, { act } from "react";
 import { createRoot } from "react-dom/client";
 import { JSDOM } from "jsdom";
-import { DocumentWorkbench } from "../../../../Frontend/src/WorkspaceLayout/components/DocumentWorkbench.tsx";
-import { parseInterfaceContractMarkdown } from "../../../../Backend/src/ProjectData/interfaceContract.ts";
-import { focusToken } from "../../../../Frontend/src/WorkspaceLayout/navigation/focusModel.ts";
+import { DocumentWorkbench } from "../../../src/WorkspaceLayout/DocumentWorkbench/components/DocumentWorkbench.tsx";
+import { parseInterfaceContractMarkdown } from "../../../../Backend/src/ProjectData/ProjectStorage/interfaceContract.ts";
+import { focusToken } from "../../../src/WorkspaceLayout/FocusNavigation/navigation/focusModel.ts";
 
 const projectName = "sample";
-const layoutStyles = readFileSync(new URL("../../../../Frontend/src/WorkspaceLayout/layout.css", import.meta.url), "utf8");
-const documentStyles = readFileSync(new URL("../../../../Frontend/src/ProjectExplorer/documents.css", import.meta.url), "utf8");
+const layoutStyles = readFileSync(new URL("../../../src/WorkspaceLayout/DocumentWorkbench/layout.css", import.meta.url), "utf8");
+const documentStyles = readFileSync(new URL("../../../src/ProjectExplorer/ProjectBrowser/documents.css", import.meta.url), "utf8");
 
 function makeSnapshot({ sourceInventory = [{ path: "Sample Environment/src/Workspace/index.ts", lineCount: 8 }], workflows = [], testCatalog } = {}) {
   const domainId = "workspace-domain";
@@ -21,6 +21,7 @@ function makeSnapshot({ sourceInventory = [{ path: "Sample Environment/src/Works
   ] };
   const descriptionMarkdown = "## 描述\n读取指定项目的完整快照。\n\n## 输入\nname: string\n\n## 输出\nProjectSnapshot\n\n## 输入示例\n```json\n{\"name\":\"sample\"}\n```\n\n## 输出示例\n```json\n{\"project\":{}}\n```";
   const iface = { id: "read-project", title: "读取项目", subtitle: "GET /api/project", descriptionMarkdown, parsedContract: parseInterfaceContractMarkdown(descriptionMarkdown), scope: "internal" };
+  const component = { id: "workspace-component", domainId, title: "Workspace", intro: "Component 简介。", data: [], features: [feature, { id: "feature-b", title: "静态显示行为", sections: [{ title: "行为", contentMarkdown: "没有额外内容。" }] }], functions: [iface], sourceInventory };
   return {
     project: {
       id: projectName,
@@ -32,6 +33,7 @@ function makeSnapshot({ sourceInventory = [{ path: "Sample Environment/src/Works
         environments: [{ id: environmentId, name: "Sample Environment" }],
         externalEnvironments: [{ id: "agent", name: "Agent" }],
         domains: [{ id: domainId, environmentId, name: "Workspace", accent: "#28a9a0" }],
+        components: [{ id: component.id, domainId, title: component.title, accent: "#28a9a0" }],
         interfaces: [{ interfaceId: iface.id, definitionDomainId: domainId, callers: [{ externalEnvironmentId: "agent" }], title: iface.title, name: iface.subtitle }],
         callbackRelations: [], communications: [], domainRelations: [],
       },
@@ -47,8 +49,9 @@ function makeSnapshot({ sourceInventory = [{ path: "Sample Environment/src/Works
         name: "Workspace",
         intro: "Domain 简介。",
         sourceInventory,
+        components: [component],
         data: [],
-        features: [feature, { id: "feature-b", title: "静态显示行为", sections: [{ title: "行为", contentMarkdown: "没有额外内容。" }] }],
+        features: component.features,
         interfaces: [iface],
       }],
     }],
@@ -142,6 +145,7 @@ async function mountWorkbench(t, query = "", { sourceInventory, ownedTests = [],
 
 test("Selecting a Feature renders its structured details in the reader", async t => {
   const { dom, flush } = await mountWorkbench(t);
+  assert.match(dom.window.document.querySelector(".component-summary")?.textContent || "", /Component 简介。/u, "the selected Component introduction appears in the Component detail area");
   const feature = [...dom.window.document.querySelectorAll(".feature-card")].find(card => card.textContent.includes("项目选择行为"));
   assert.ok(feature, "Feature card is rendered from the Environment snapshot");
   await act(async () => { feature.querySelector(".feature-card__title").click(); await flush(); });
@@ -181,7 +185,7 @@ test("Feature prototype has its own reader tab and keeps the selected Feature", 
   assert.equal(prototypeTab.getAttribute("aria-selected"), "true");
   assert.match(dom.window.document.querySelector(".feature-prototype-panel")?.textContent || "", /独立验证/u);
   assert.match(dom.window.document.querySelector(".feature-prototype-panel")?.textContent || "", /尚未创建/u);
-  assert.match(dom.window.document.querySelector(".feature-card__title")?.textContent || "", /项目选择行为/u);
+  assert.match(dom.window.document.querySelector('.feature-card[data-entity-type="feature"] .feature-card__title')?.textContent || "", /项目选择行为/u);
 });
 
 test("Reader tabs follow the selected element's available content", async t => {
@@ -331,7 +335,7 @@ test("Project overlay shows a task, opens it in the right reader, and follows it
 test("Project materials show a read-only archive preview from the selected project", async t => {
   const archivePreview = { branch: "feature/overview", head: "deafbeef1234", changes: [
     { status: " M", path: ".Superwork/project.json" },
-    { status: "A ", path: "Frontend/src/WorkspaceLayout/components/ProjectWorkflowOverlay.tsx" },
+    { status: "A ", path: "Frontend/src/WorkspaceLayout/DocumentWorkbench/components/ProjectWorkflowOverlay.tsx" },
   ] };
   const { dom, flush, archivePreviewCalls } = await mountWorkbench(t, "", { archivePreview });
   const document = dom.window.document;

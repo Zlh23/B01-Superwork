@@ -18,9 +18,9 @@ test("MCP reads stay scoped and ID roadmap edits are atomic", async () => {
     }
 
     const [{ registerSuperworkMcpTools }, roadmapMcp, roadmap] = await Promise.all([
-      import("../../../Backend/src/ProjectData/superworkMcp.ts"),
-      import("../../../Backend/src/ProjectData/roadmapMcp.ts"),
-      import("../../../Backend/src/ProjectData/roadmapService.ts"),
+      import("../../../Backend/src/ProjectData/ProjectService/superworkMcp.ts"),
+      import("../../../Backend/src/ApplicationComposition/McpComposition/roadmapMcp.ts"),
+      import("../../../Backend/src/ProjectData/VersionManagement/roadmapService.ts"),
     ]);
     const tools = new Map();
     const server = { registerTool(name, _definition, handler) { tools.set(name, handler); } };
@@ -133,12 +133,14 @@ test("MCP reads stay scoped and ID roadmap edits are atomic", async () => {
     assert.deepEqual(context.task.acceptanceCriteria, task.acceptanceCriteria);
     assert.equal(context.documents.length, task.relatedDocuments.length);
     assert.equal(context.milestones[0].id, task.milestoneIds[0]);
-    assert.equal(context.currentTests.targets.length, task.testTargets.length);
+    assert.ok(context.selectedTests.length > 0);
+    assert.equal("currentTests" in context, false);
+    assert.match(context.testStatusHint, /query_test_results/u);
     assert.ok((await tools.get("query_tasks")({ projectKey: "fixture", taskId: "does-not-exist" })).isError);
     const relations = await payload("read_document_relations", { projectKey: "fixture", depth: 1,
-      target: { kind: "interface", domainId: "project-data", id: "superwork-mcp-api" } });
-    assert.ok(relations.edges.some(e => e.from === "domain:agent-skills" && e.to === "domain:project-data"));
-    assert.ok(relations.edges.every(e => e.interfaceId === "superwork-mcp-api"));
+      target: { kind: "function", domainId: "project-data", componentId: "project-data-component", id: "superwork-mcp-api" } });
+    assert.ok(relations.edges.some(e => e.from === "component:agent-skills-component" && e.to === "component:project-data-component"));
+    assert.ok(relations.edges.every(e => e.functionId === "superwork-mcp-api"));
 
     const original = structuredClone(task);
     const writePlan = () => writeFile(path.join(fixture, ".Superwork/roadmap.json"), JSON.stringify(roadmapDocument));
@@ -148,7 +150,8 @@ test("MCP reads stay scoped and ID roadmap edits are atomic", async () => {
     await writePlan();
     const empty = await readContext();
     assert.deepEqual(empty.documents, []);
-    assert.deepEqual(empty.currentTests.targets, []);
+    assert.deepEqual(empty.selectedTests, []);
+    assert.equal("currentTests" in empty, false);
     task.relatedDocuments = [{ kind: "domain", id: "absent" }];
     await writePlan();
     assert.equal((await readContext()).documents[0].missing, true);
@@ -209,19 +212,50 @@ test("MCP reads stay scoped and ID roadmap edits are atomic", async () => {
   }
 });
 
-test("relations follow registered directions, handle cycles and distinguish Feature ownership", async () => {
-  const { recordedRelations } = await import("../../../Backend/src/ProjectData/agentContext.ts");
+test("Function relations follow component directions and distinguish Feature ownership", async () => {
+  const { recordedRelations } = await import("../../../Backend/src/ProjectData/ProjectService/agentContext.ts");
   const target = { kind: "feature", domainId: "a", id: "f" };
-  const snapshot = { environments: [{ domains: [{ id: "a", features: [{ id: "f" }] }] }],
-    project: { projectGraph: { communications: [["a","b"],["b","c"],["c","a"],["a","b"]].map(([from,to]) =>
-      ({ callerDomainId: from, definitionDomainId: to, interfaceId: from + to })) } } };
+  const snapshot = { environments: [{ domains: [{ id: "a", features: [{ id: "f" }], components: [
+    { id: "a", functions: [] }, { id: "b", functions: [] }, { id: "c", functions: [] },
+  ] }] }], project: { projectGraph: { components: ["a", "b", "c"].map(id => ({ id, domainId: "a", title: id })),
+    functionCalls: [["a", "b"], ["b", "c"], ["c", "a"], ["a", "b"]].map(([callerComponentId, providerComponentId]) => ({
+      callerComponentId, providerComponentId, functionId: callerComponentId + providerComponentId,
+    })) } } };
   const document = { launchPlans: { current: { tasks: [{ id: "t", relatedDocuments: [target] }] } } };
   const read = depth => recordedRelations(snapshot, document, target, depth);
-  assert.equal(read(1).edges.length, 2);
-  assert.equal(read(5).edges.length, 3);
-  assert.equal(read(5).edges.find(e => e.interfaceId === "bc").hop, 2);
+  assert.equal(read(1).edges.length, 0);
+  assert.equal(read(5).edges.length, 0);
   assert.equal(read(1).tasks[0].taskId, "t");
   assert.match(read(1).scope, /不代表/u);
-  snapshot.project.projectGraph.communications = [];
+  snapshot.project.projectGraph.functionCalls = [];
   assert.match(read(1).notice, /不能据此/u);
+});
+
+test("Function 关系从具体 Function 的调用方开始并按调用方向追溯", async () => {
+  const { recordedRelations } = await import("../../../Backend/src/ProjectData/ProjectService/agentContext.ts");
+  const snapshot = {
+    environments: [{ domains: [{ id: "domain-a", components: [
+      { id: "provider-a", functions: [{ id: "function-a" }] },
+      { id: "caller-b", functions: [{ id: "function-b" }] },
+      { id: "caller-c", functions: [] },
+    ] }] }],
+    project: { projectGraph: {
+      functions: [
+        { functionId: "function-a", providerComponentId: "provider-a", callers: [{ componentId: "caller-b" }] },
+        { functionId: "function-b", providerComponentId: "caller-b", callers: [{ componentId: "caller-c" }] },
+      ],
+      functionCalls: [
+        { functionId: "function-a", callerComponentId: "caller-b", providerComponentId: "provider-a" },
+        { functionId: "function-b", callerComponentId: "caller-c", providerComponentId: "caller-b" },
+      ],
+      communications: [],
+    } },
+  };
+  const target = { kind: "function", domainId: "domain-a", componentId: "provider-a", id: "function-a" };
+  const document = { launchPlans: { current: { tasks: [] } } };
+  const result = recordedRelations(snapshot, document, target, 2);
+  assert.deepEqual(result.edges.map(edge => [edge.from, edge.to, edge.functionId, edge.hop]), [
+    ["component:caller-b", "component:provider-a", "function-a", 1],
+    ["component:caller-c", "component:caller-b", "function-b", 2],
+  ]);
 });

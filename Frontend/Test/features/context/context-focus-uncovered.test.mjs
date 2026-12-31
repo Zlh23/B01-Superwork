@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { readFile, readdir } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { focusToken, readFeatureFocus, writeFeatureFocus } from '../../../../Frontend/src/WorkspaceLayout/navigation/focusModel.ts';
+import { focusToken, readFeatureFocus, writeFeatureFocus } from '../../../src/WorkspaceLayout/FocusNavigation/navigation/focusModel.ts';
 
 const projectRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../../../');
 
@@ -25,7 +25,7 @@ test('Feature focus accepts only the last valid stable ID and writes one value',
 });
 
 test('focus tokens are stable and isolate prefixes and values', () => {
-  const path = 'Frontend/src/WorkspaceLayout/useProjectWorkspace.ts';
+  const path = 'Frontend/src/WorkspaceLayout/DocumentWorkbench/useProjectWorkspace.ts';
   const token = focusToken('s', path);
   assert.match(token, /^s[a-f0-9]{16}$/);
   assert.equal(focusToken('s', path), token);

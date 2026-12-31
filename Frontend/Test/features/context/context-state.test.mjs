@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import React, { act } from 'react';
 import { createRoot } from 'react-dom/client';
 import { JSDOM } from 'jsdom';
-import { useProjectWorkspace } from '../../../../Frontend/src/WorkspaceLayout/useProjectWorkspace.ts';
+import { useProjectWorkspace } from '../../../src/WorkspaceLayout/DocumentWorkbench/useProjectWorkspace.ts';
 
 const projectPayload = name => ({
   project: { id: name, name, purposeMarkdown: '', startupInstructionsMarkdown: '', projectGraph: { domains: [] } },

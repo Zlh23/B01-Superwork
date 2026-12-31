@@ -2,14 +2,14 @@ import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import test from 'node:test';
 
-const projectGraphViewUrl = new URL('../../src/ProjectExplorer/components/ProjectGraphView.tsx', import.meta.url);
-const environmentCanvasUrl = new URL('../../src/ProjectExplorer/components/EnvironmentGraphSpaceCanvas.tsx', import.meta.url);
-const projectCanvasUrl = new URL('../../src/ProjectExplorer/components/ProjectGraphSpaceCanvas.tsx', import.meta.url);
-const persistentCanvasUrl = new URL('../../src/ProjectExplorer/components/PersistentFreePortGraphCanvas.tsx', import.meta.url);
-const layoutCssUrl = new URL('../../src/WorkspaceLayout/layout.css', import.meta.url);
-const environmentPanelUrl = new URL('../../src/ProjectExplorer/components/EnvironmentPanel.tsx', import.meta.url);
-const documentWorkbenchUrl = new URL('../../src/WorkspaceLayout/components/DocumentWorkbench.tsx', import.meta.url);
-const ownedTestsUrl = new URL('../../src/ProjectTestView/components/OwnedTests.tsx', import.meta.url);
+const projectGraphViewUrl = new URL('../../src/ProjectExplorer/RelationshipGraphs/components/ProjectGraphView.tsx', import.meta.url);
+const environmentCanvasUrl = new URL('../../src/ProjectExplorer/RelationshipGraphs/components/EnvironmentGraphSpaceCanvas.tsx', import.meta.url);
+const projectCanvasUrl = new URL('../../src/ProjectExplorer/RelationshipGraphs/components/ProjectGraphSpaceCanvas.tsx', import.meta.url);
+const persistentCanvasUrl = new URL('../../src/ProjectExplorer/RelationshipGraphs/components/PersistentFreePortGraphCanvas.tsx', import.meta.url);
+const layoutCssUrl = new URL('../../src/WorkspaceLayout/DocumentWorkbench/layout.css', import.meta.url);
+const environmentPanelUrl = new URL('../../src/ProjectExplorer/ProjectBrowser/components/EnvironmentPanel.tsx', import.meta.url);
+const documentWorkbenchUrl = new URL('../../src/WorkspaceLayout/DocumentWorkbench/components/DocumentWorkbench.tsx', import.meta.url);
+const ownedTestsUrl = new URL('../../src/ProjectTestView/TestWindow/components/OwnedTests.tsx', import.meta.url);
 
 test('B01 Project and Environment diagrams use A04 GPU Algorithm B with persisted snapshots', async () => {
   const [projectGraphView, environmentCanvas, projectCanvas, persistentCanvas, layoutCss, environmentPanel, documentWorkbench, ownedTests] = await Promise.all([
@@ -65,12 +65,12 @@ test('B01 Project and Environment diagrams use A04 GPU Algorithm B with persiste
     'deployment tabs support standard keyboard navigation');
   assert.match(layoutCss, /\.project-graph__environment-deployment \{margin:0;padding:0;border:0;border-radius:0;background:transparent;\}/u,
     'the active deployment panel has no redundant card border or background');
-  assert.match(environmentPanel, /externalEnvironments\.find\(environment => environment\.interfaces\?\.some\(item => item\.id === interfaceId\)\)/u,
-    'an external interface port resolves its external provider');
-  assert.match(documentWorkbench, /setSelectedExternalInterface\(\{externalEnvironmentId,interfaceId\}\)/u,
-    'selecting an external interface opens that contract in the reader');
-  assert.match(documentWorkbench, /externalEnvironmentId: selectedExternalInterface\.externalEnvironmentId/u,
-    'the reader requests tests by external interface ownership');
+  assert.match(environmentPanel, /externalEnvironments\.find\(environment => environment\.functions\?\.some\(item => item\.id === functionId\)\)/u,
+    'an external Function port resolves its external provider');
+  assert.match(documentWorkbench, /setSelectedExternalFunction\(\{externalEnvironmentId,functionId\}\)/u,
+    'selecting an external Function opens that contract in the reader');
+  assert.match(documentWorkbench, /externalEnvironmentId: selectedExternalFunction\.externalEnvironmentId/u,
+    'the reader requests tests by external Function ownership');
   assert.match(ownedTests, /test\.owner\.externalEnvironmentId === owner\.externalEnvironmentId/u,
-    'the Interface test tab matches the external provider owner');
+    'the Function test tab matches the external provider owner');
 });

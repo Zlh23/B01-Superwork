@@ -3,7 +3,7 @@ import { proxyBackend } from "@/backendProxy";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
-export const maxDuration = 300;
+export const maxDuration = 7_260;
 export const GET = proxyBackend;
 export const POST = proxyBackend;
 export const DELETE = proxyBackend;

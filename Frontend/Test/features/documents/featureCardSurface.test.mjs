@@ -6,7 +6,7 @@ import { fileURLToPath } from 'node:url';
 import React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { JSDOM } from 'jsdom';
-import { DesignDescription } from '../../../../Frontend/src/ProjectExplorer/components/DesignDescription.tsx';
+import { DesignDescription } from '../../../src/ProjectExplorer/ProjectBrowser/components/DesignDescription.tsx';
 
 const uiRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../../');
 
@@ -15,7 +15,7 @@ test('Feature cards keep a transparent outer surface and theme the title with th
     entities: [{ id: 'reader-behavior', title: 'Reader behavior', sections: [{ title: 'Details', contentMarkdown: 'Details' }] }],
     entityKind: 'feature', collectionTitle: 'Feature',
   }));
-  const css = fs.readFileSync(path.join(uiRoot, '../Frontend/src/ProjectExplorer/documents.css'), 'utf8');
+  const css = fs.readFileSync(path.join(uiRoot, '../Frontend/src/ProjectExplorer/ProjectBrowser/documents.css'), 'utf8');
   const dom = new JSDOM(`<html><head><style>${css}</style></head><body>${html}</body></html>`);
   const card = dom.window.document.querySelector('.feature-card');
   const title = card.querySelector('.feature-card__title');
@@ -35,7 +35,7 @@ test('Feature test status badge remains a small red dot without a visible count'
     entityKind: 'feature', collectionTitle: 'Feature',
     testIndicators: new Map([['reader-behavior', { state: 'failed', count: 2, failed: 2, untested: 1 }]]),
   }));
-  const css = fs.readFileSync(path.join(uiRoot, '../Frontend/src/ProjectExplorer/documents.css'), 'utf8');
+  const css = fs.readFileSync(path.join(uiRoot, '../Frontend/src/ProjectExplorer/ProjectBrowser/documents.css'), 'utf8');
   const dom = new JSDOM(`<html><head><style>${css}</style></head><body>${html}</body></html>`);
   const badge = dom.window.document.querySelector('.feature-card__test-indicator');
   assert.equal(badge.textContent, '');
@@ -56,5 +56,5 @@ test('Prototype marker stays at lower left beside the independent upper-right te
   const dom = new JSDOM(html);
   assert.equal(dom.window.document.querySelector('.feature-card__prototype-marker')?.getAttribute('aria-label'), '有原型说明');
   assert.ok(dom.window.document.querySelector('.feature-card__test-indicator.is-failed'));
-  assert.match(fs.readFileSync(path.join(uiRoot, '../Frontend/src/ProjectExplorer/documents.css'), 'utf8'), /\.feature-card__prototype-marker\s*\{[^}]*bottom:[^}]*left:/u);
+  assert.match(fs.readFileSync(path.join(uiRoot, '../Frontend/src/ProjectExplorer/ProjectBrowser/documents.css'), 'utf8'), /\.feature-card__prototype-marker\s*\{[^}]*bottom:[^}]*left:/u);
 });

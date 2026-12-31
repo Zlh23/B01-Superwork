@@ -3,7 +3,7 @@ import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import test from "node:test";
+import nodeTest from "node:test";
 import {
   applyProjectRoadmapPatch,
   finalizeProjectRelease,
@@ -13,7 +13,7 @@ import {
   readGitHubLaunchPlan,
   readProjectRoadmap,
   RoadmapError,
-} from "../../../Backend/src/ProjectData/roadmapService.ts";
+} from "../../../Backend/src/ProjectData/VersionManagement/roadmapService.ts";
 
 const initialDocument = {
   schemaVersion: 6,
@@ -38,7 +38,20 @@ const initialDocument = {
   },
 };
 
-async function useFixture(t, name, projectKey = "fixture") {
+let serialTests = Promise.resolve();
+function test(name, run) {
+  nodeTest(name, { concurrency: false }, async context => {
+    const previous = serialTests;
+    let release;
+    const current = new Promise(resolve => { release = resolve; });
+    serialTests = previous.then(() => current);
+    await previous;
+    context.after(() => release());
+    await run(context);
+  });
+}
+
+async function useFixture(t, name, projectKey = name) {
   const root = await mkdtemp(path.join(os.tmpdir(), `superwork-${name}-`));
   const previousRoot = process.env.SUPERWORK_PROJECTS_ROOT;
   process.env.SUPERWORK_PROJECTS_ROOT = root;
@@ -59,7 +72,15 @@ async function useFixture(t, name, projectKey = "fixture") {
   t.after(async () => {
     if (previousRoot === undefined) delete process.env.SUPERWORK_PROJECTS_ROOT;
     else process.env.SUPERWORK_PROJECTS_ROOT = previousRoot;
-    await rm(root, { recursive: true, force: true });
+    for (let attempt = 0; ; attempt++) {
+      try {
+        await rm(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 25 });
+        break;
+      } catch (error) {
+        if (!(error && typeof error === "object" && "code" in error && error.code === "EBUSY" && attempt < 5)) throw error;
+        await new Promise(resolve => setTimeout(resolve, 25));
+      }
+    }
   });
   return { root, projectKey, projectDir: path.join(root, projectKey) };
 }
@@ -110,6 +131,37 @@ test("Roadmap entity operations validate atomically and serialize concurrent edi
   ]));
   assert.equal(await readFile(roadmapPath, "utf8"), beforeFailure, "failed batches leave no partial write");
   await assert.rejects(applyProjectRoadmapPatch(projectKey, [{ op: "add_milestone", milestone: { id: "build-workbench", title: "Duplicate", details: "", status: "planned" } }]), /ID 已存在/u);
+});
+
+test("B01 Roadmap task and related-document references accept a valid Component", async t => {
+  const { projectKey, projectDir } = await useFixture(t, "roadmap-component-reference", "B01-Superwork");
+  const documents = path.join(projectDir, ".Superwork");
+  const projectPath = path.join(documents, "project.json");
+  const project = JSON.parse(await readFile(projectPath, "utf8"));
+  project.projectGraph.domains = [{ id: "ui", environmentId: "core", name: "UI", accent: "#336699" }];
+  project.projectGraph.components = [{ id: "storage", domainId: "ui", title: "Storage" }];
+  await writeFile(projectPath, JSON.stringify(project));
+  const environmentPath = path.join(documents, "environments", "core.json");
+  const environment = JSON.parse(await readFile(environmentPath, "utf8"));
+  environment.domainIds = ["ui"];
+  await writeFile(environmentPath, JSON.stringify(environment));
+  await mkdir(path.join(documents, "domains"), { recursive: true });
+  await mkdir(path.join(projectDir, "Runtime", "src", "Storage"), { recursive: true });
+  await writeFile(path.join(projectDir, "Runtime", "src", "Storage", "index.mjs"), "export const ready = true;\n");
+  await writeFile(path.join(documents, "domains", "ui.json"), JSON.stringify({
+    id: "ui", environmentId: "core", name: "UI", intro: "UI domain.",
+    components: [{ id: "storage", title: "Storage", intro: "Stores data.", sourceDirectory: "Runtime/src/Storage", data: [], features: [], functions: [] }],
+  }));
+  await writeFile(path.join(documents, "roadmap.json"), JSON.stringify(initialDocument));
+
+  await applyProjectRoadmapPatch(projectKey, [{ op: "update_task", taskId: "add-structured-data", fields: {
+    testTargets: [{ kind: "component", id: "storage" }],
+    relatedDocuments: [{ kind: "component", domainId: "ui", id: "storage" }],
+  } }]);
+
+  const task = (await readProjectRoadmap(projectKey)).document.launchPlans.current.tasks[0];
+  assert.deepEqual(task.testTargets, [{ kind: "component", id: "storage" }]);
+  assert.deepEqual(task.relatedDocuments, [{ kind: "component", domainId: "ui", id: "storage" }]);
 });
 
 test("repair_document only replaces an invalid baseline and validates the replacement", async t => {
@@ -175,9 +227,9 @@ test("Roadmap allows pausing only after an active task is returned to planned", 
 });
 
 test("Roadmap read returns an empty structured document when .Superwork is absent", async t => {
-  const { projectDir } = await useFixture(t, "roadmap-empty");
+  const { projectKey, projectDir } = await useFixture(t, "roadmap-empty");
   await rm(path.join(projectDir, ".Superwork"), { recursive: true, force: true });
-  const result = await readProjectRoadmap("fixture");
+  const result = await readProjectRoadmap(projectKey, { localOnly: true });
   assert.deepEqual(result.document, {
     schemaVersion: 6,
     roadmap: { milestones: [] },
@@ -186,7 +238,7 @@ test("Roadmap read returns an empty structured document when .Superwork is absen
 });
 
 test("Launch Plan reads the structured JSON snapshot from a GitHub Tag commit", async t => {
-  await useFixture(t, "launch-plan");
+  const { projectKey } = await useFixture(t, "launch-plan");
   const previousFetch = globalThis.fetch;
   const commit = "a".repeat(40);
   useFakeGit(t, {
@@ -201,12 +253,12 @@ test("Launch Plan reads the structured JSON snapshot from a GitHub Tag commit", 
     globalThis.fetch = previousFetch;
   });
 
-  const versions = await listGitHubLaunchVersions("fixture", true);
+  const versions = await listGitHubLaunchVersions(projectKey, true);
   assert.equal(versions.repository, "github.com/owner/repo");
   assert.equal(versions.versions[0].tag, "v1.2.0");
   assert.equal(versions.versions[0].summary, "紧凑版本计划");
 
-  const historical = await readGitHubLaunchPlan("fixture", "v1.2.0");
+  const historical = await readGitHubLaunchPlan(projectKey, "v1.2.0");
   assert.equal(historical.hasSnapshot, true);
   assert.equal(historical.hasLaunchPlan, true);
   assert.equal(historical.launchPlan.overview, "Version 1.2.0 snapshot");
@@ -299,8 +351,8 @@ test("default history lookup reads one prior Tag summary; older Tags have no pla
   assert.ok((await handlers.get("read_versions")({ tag: "absent" })).isError);
 });
 
-import { registerProjectRoadmapMcpTools } from "../../../Backend/src/ProjectData/roadmapMcp.ts";
-import { versionsReadOptionsSchema, roadmapReadOptionsSchema } from "../../../Backend/src/ProjectData/roadmapContract.ts";
+import { registerProjectRoadmapMcpTools } from "../../../Backend/src/ApplicationComposition/McpComposition/roadmapMcp.ts";
+import { versionsReadOptionsSchema, roadmapReadOptionsSchema } from "../../../Backend/src/ProjectData/VersionManagement/roadmapContract.ts";
 
 test("Roadmap read selectors reject conflicting version choices and unknown fields", () => {
   assert.equal(versionsReadOptionsSchema.safeParse({ projectKey: "fixture", tag: "v1" }).success, true);

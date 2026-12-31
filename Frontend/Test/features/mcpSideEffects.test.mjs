@@ -4,8 +4,10 @@ import { execFile, spawnSync } from "node:child_process";
 import os from "node:os";
 import path from "node:path";
 import test from "node:test";
+import { pathToFileURL } from "node:url";
 import { promisify } from "node:util";
-import { registerProjectRoadmapMcpTools } from "../../../Backend/src/ProjectData/roadmapMcp.ts";
+import { registerProjectRoadmapMcpTools } from "../../../Backend/src/ApplicationComposition/McpComposition/roadmapMcp.ts";
+import { runAcceptanceGate, runTaskAcceptanceGate } from "../../../Backend/src/ProjectValidation/TestRunner/testRunService.ts";
 
 const execFileAsync = promisify(execFile);
 const repositoryRoot = path.resolve("..");
@@ -15,6 +17,8 @@ function registeredHandlers(register) {
   register({ registerTool(name, _config, handler) { handlers.set(name, handler); } });
   return handlers;
 }
+
+const acceptanceDependencies = { runAcceptanceGate, runTaskAcceptanceGate };
 
 async function git(cwd, ...args) {
   return execFileAsync("git", ["-C", cwd, ...args], { encoding: "utf8" });
@@ -81,7 +85,7 @@ async function createSideEffectFixture(t, suffix, { tag } = {}) {
 
 test("milestone completion passes acceptance and archives to an isolated bare remote", async t => {
   const fixture = await createSideEffectFixture(t, "milestone");
-  const handlers = registeredHandlers(registerProjectRoadmapMcpTools);
+  const handlers = registeredHandlers(server => registerProjectRoadmapMcpTools(server, acceptanceDependencies));
   const result = await handlers.get("complete_project_milestone")({ projectKey: fixture.projectKey, milestoneId: fixture.milestone.id });
   assert.equal(result.isError, false, result.content[0].text);
   const receipt = JSON.parse(result.content[0].text);
@@ -93,7 +97,7 @@ test("milestone completion passes acceptance and archives to an isolated bare re
 
 test("release publishing creates the requested tag in an isolated bare remote", async t => {
   const fixture = await createSideEffectFixture(t, "release", { tag: "alpha-1.42" });
-  const handlers = registeredHandlers(registerProjectRoadmapMcpTools);
+  const handlers = registeredHandlers(server => registerProjectRoadmapMcpTools(server, acceptanceDependencies));
   const result = await handlers.get("publish_project_release")({ projectKey: fixture.projectKey });
   assert.equal(result.isError, false, result.content[0].text);
   const receipt = JSON.parse(result.content[0].text);
@@ -121,7 +125,7 @@ async function runReleaseTag(fetchBody, status = 200) {
     const preload = path.join(dir, "mock-fetch.mjs");
     await writeFile(preload, `globalThis.fetch = async () => new Response(${JSON.stringify(fetchBody)}, { status: ${status}, headers: { "content-type": "application/json" } });\n`);
     const script = path.resolve("scripts/release-tag.mjs");
-    return spawnSync(process.execPath, ["--import", preload, script], { cwd: path.resolve(".."), encoding: "utf8", timeout: 10_000 });
+    return spawnSync(process.execPath, ["--import", pathToFileURL(preload).href, script], { cwd: path.resolve(".."), encoding: "utf8", timeout: 10_000 });
   } finally { await rm(dir, { recursive: true, force: true }); }
 }
 

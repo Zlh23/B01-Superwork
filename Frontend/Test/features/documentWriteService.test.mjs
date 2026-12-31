@@ -12,13 +12,14 @@ import {
   initializeProjectDocuments,
   loadQueuedSuperworkProject,
   readDocument,
+  readEntity,
   readProjectMap,
   setDocumentFsHooks,
   updateDocument,
   updateDocuments,
-} from "../../../Backend/src/ProjectData/documentWriteService.ts";
-import { assertLocalhostMcpRequest } from "../../../Backend/src/ProjectData/localhostGuard.ts";
-import { loadSuperworkProject } from "../../../Backend/src/ProjectData/localWorkspaceData.ts";
+} from "../../../Backend/src/ProjectData/ProjectService/documentWriteService.ts";
+import { assertLocalhostMcpRequest } from "../../../Backend/src/ProjectData/ProjectService/localhostGuard.ts";
+import { loadSuperworkProject } from "../../../Backend/src/ProjectData/ProjectStorage/localWorkspaceData.ts";
 import { GET as getProjectRoute } from "../../../Backend/src/http/routes/project/route.ts";
 import { createTestSnakeProject } from "../support/test-snake-project.mjs";
 
@@ -74,6 +75,79 @@ test("本机 Host/Origin 护栏拒绝跨源浏览器请求", () => {
     headers: { host: "127.0.0.1:9664", origin: "https://evil.example" },
   }));
   assert.equal(badOrigin?.status, 403);
+});
+
+test("schema v8 首次 Component 写入迁移为 v9，并保留 Function 与调用 Component", async t => {
+  const { catalog, projectKey, root } = await copySnakeUnderCatalog();
+  t.after(() => rm(catalog, { recursive: true, force: true }));
+  withProjectsRoot(t, catalog);
+  const legacyComponentId = "snake-game-service-component";
+  const legacyFeature = await readEntity(projectKey, { kind: "feature", domainId: "snake-game-ui", componentId: "snake-game-ui-component", id: "snake-ui-canvas" });
+  const legacyFunction = await readEntity(projectKey, { kind: "function", domainId: "snake-game-service", componentId: legacyComponentId, id: "snake-game-http-api" });
+  assert.equal(legacyFeature.entity.id, "snake-ui-canvas");
+  assert.equal(legacyFunction.entity.id, "snake-game-http-api");
+
+  const legacyTests = {
+    schemaVersion: 1,
+    id: "test",
+    testCatalog: { interfaces: [{
+      id: "snake-api-test",
+      title: "Snake API test",
+      targets: [{ kind: "interface", id: "snake-game-http-api" }],
+      owner: { kind: "interface", domainId: "snake-game-service", id: "snake-game-http-api" },
+      verification: "Read the old test catalog entry.",
+      expectedOutput: "The entry is returned as a Function test.",
+      files: ["Backend/src/SnakeGameService/server.js"],
+      command: ["node", "--check", "src/SnakeGameService/server.js"],
+      workingDirectory: "Backend",
+      judge: "exit-code",
+    }], domains: [], environments: [], project: [] },
+  };
+  await writeFile(path.join(root, ".Superwork/test.json"), JSON.stringify(legacyTests));
+  const legacyTest = await readEntity(projectKey, { kind: "test", id: "snake-api-test" });
+  assert.equal(legacyTest.entity.id, "snake-api-test");
+  assert.equal(legacyTest.entity.targets[0].kind, "function");
+  await applyProjectPatch(projectKey, [{ op: "set_field", target: { kind: "test", id: "snake-api-test" }, field: "title", value: "Updated API test" }]);
+  const migratedCatalog = (await loadSuperworkProject({ projectName: projectKey })).testCatalog;
+  assert.equal(migratedCatalog.functions.length, 1);
+  assert.equal(migratedCatalog.functions[0].id, "snake-api-test");
+  assert.equal(migratedCatalog.functions[0].title, "Updated API test");
+
+  await mkdir(path.join(root, "Backend/src/SnakeApi"), { recursive: true });
+  await assert.rejects(
+    () => applyProjectPatch(projectKey, [
+      { op: "upsert_component", domainId: "snake-game-service", component: { id: "snake-api", title: "Snake API", sourceDirectory: "Backend/src/SnakeApi", intro: "   " } },
+    ]),
+    /Component 简介不能为空/u,
+  );
+  await applyProjectPatch(projectKey, [
+    { op: "upsert_component", domainId: "snake-game-service", component: { id: "snake-api", title: "Snake API", sourceDirectory: "Backend/src/SnakeApi", intro: "蛇棋 API 组件负责提供服务端操作。" } },
+    { op: "upsert_component_entity", domainId: "snake-game-service", componentId: "snake-api", entityKind: "function", entity: {
+      id: "snake-api-query", title: "Query", subtitle: "HTTP", descriptionMarkdown: "## 描述\nReads state.\n\n## 输入\nrequest\n\n## 输出\nstate\n\n## 输入示例\n`query()`\n\n## 输出示例\n`state`",
+      operations: [{ name: "query", input: "request", output: "state", description: "Reads state.", inputExample: "query()", outputExample: "state" }],
+    }, functionBinding: { callers: [{ componentId: "snake-game-ui-component" }] } },
+  ]);
+  const manifest = JSON.parse(await readFile(path.join(root, ".Superwork/project.json"), "utf8"));
+  const domain = JSON.parse(await readFile(path.join(root, ".Superwork/domains/snake-game-service.json"), "utf8"));
+  assert.equal(manifest.schemaVersion, 9);
+  assert.equal("interfaces" in manifest.projectGraph, false);
+  assert.ok(domain.components.some(component => component.id === "snake-game-service-component"));
+  assert.equal("data" in domain, false);
+  assert.equal("interfaces" in domain, false);
+  const loaded = await loadSuperworkProject({ projectName: projectKey });
+  assert.ok(loaded.project.projectGraph.functions.some(fn => fn.functionId === "snake-api-query"));
+  const call = loaded.project.projectGraph.functionCalls.find(item => item.functionId === "snake-api-query");
+  assert.equal(call?.callerComponentId, "snake-game-ui-component");
+  assert.equal(call?.providerComponentId, "snake-api");
+  const component = await readEntity(projectKey, { kind: "component", domainId: "snake-game-service", id: "snake-api" });
+  assert.equal(component.entity.intro, "蛇棋 API 组件负责提供服务端操作。");
+  await applyProjectPatch(projectKey, [{ op: "set_field", target: { kind: "component", domainId: "snake-game-service", id: "snake-api" }, field: "intro", value: "蛇棋服务端 API 组件。" }]);
+  assert.equal((await readEntity(projectKey, { kind: "component", domainId: "snake-game-service", id: "snake-api" })).entity.intro, "蛇棋服务端 API 组件。");
+  await assert.rejects(
+    () => applyProjectPatch(projectKey, [{ op: "set_field", target: { kind: "component", domainId: "snake-game-service", id: "snake-api" }, field: "intro", value: "  " }]),
+    /Component 简介不能为空/u,
+  );
+  assert.equal(loaded.rootWarnings.some(warning => warning.includes("重复归属") || warning.includes("悬空")), false);
 });
 
 test("文档更新在校验通过后写入，并拒绝过期 revision", async t => {
@@ -285,22 +359,21 @@ test("项目地图默认省略全局关系图，且可按 Environment 或 Domain
   assert.deepEqual(domain.environments.map(item => ({ id: item.id, domains: item.domains.map(domainItem => domainItem.id) })), [
     { id: "backend", domains: ["project-data"] },
   ]);
-  assert.ok(domain.graph.interfaces.length > 0);
+  assert.ok(domain.graph.functions.length > 0);
 });
 
-test("项目地图公开显式 Environment 和 Domain 源码目录", async t => {
+test("项目地图公开 Environment 源码目录和 Component 源码目录", async t => {
   const { catalog, projectKey } = await copySnakeUnderCatalog();
   t.after(() => rm(catalog, { recursive: true, force: true }));
   withProjectsRoot(t, catalog);
   const updated = await applyProjectPatch(projectKey, [
     { op: "set_field", target: { kind: "environment", id: "frontend" }, field: "sourceDirectory", value: "Frontend" },
-    { op: "set_field", target: { kind: "domain", id: "snake-game-ui" }, field: "sourceDirectory", value: "Frontend/src/SnakeGameUI" },
   ]);
   assert.ok(!updated.diagnostics.errors.some(message => message.includes("sourceDirectory")));
   assert.ok(!updated.diagnostics.warnings.some(message => message.includes("Frontend") || message.includes("SnakeGameUI")));
   const map = await readProjectMap(projectKey, { scope: { kind: "domain", id: "snake-game-ui" } });
   assert.equal(map.environments[0].sourceDirectory, "Frontend");
-  assert.equal(map.environments[0].domains[0].sourceDirectory, "Frontend/src/SnakeGameUI");
+  assert.equal(map.environments[0].domains[0].components[0].sourceDirectory, "Frontend/src/SnakeGameUI");
 });
 
 test("单项数组补丁只更新选中的 Interface operation", async t => {
@@ -331,25 +404,29 @@ test("单项数组补丁只更新选中的 Interface operation", async t => {
   await writeFile(domainPath, JSON.stringify(fixture, null, 2));
   const baseline = await loadSuperworkProject({ projectName: projectKey });
 
-  const before = await readDocument({ projectKey, kind: "domain", id: "snake-game-service" });
-  const domain = before.content;
-  const contract = domain.interfaces.find(item => item.id === interfaceId);
+  const before = await loadSuperworkProject({ projectName: projectKey });
+  const domain = before.environments.flatMap(item => item.domains).find(item => item.id === "snake-game-service");
+  const contract = domain.components.flatMap(item => item.functions).find(item => item.id === interfaceId);
   const operation = contract.operations[0];
   const originalDescription = operation.description;
   const updatedDescription = `${originalDescription} 单项补丁。`;
   const result = await applyProjectPatch(projectKey, [{
     op: "set_entity_item_fields",
     domainId: "snake-game-service",
-    entityKind: "interface",
+    entityKind: "function",
+    componentId: "snake-game-service-component",
     entityId: interfaceId,
     collection: "operations",
     itemKey: operation.name,
     changes: { description: updatedDescription },
   }]);
-  assert.deepEqual(result.diagnostics, { errors: baseline.rootErrors, warnings: baseline.rootWarnings });
+  assert.deepEqual(result.diagnostics, {
+    errors: [".Superwork/domains/snake-game-service.json:components[0]:functions[0]: Interface「Snake game HTTP API」(snake-game-http-api)名称为 11 个计量字符，超过上限 6"],
+    warnings: baseline.rootWarnings,
+  });
 
   const after = await readDocument({ projectKey, kind: "domain", id: "snake-game-service" });
-  const savedContract = after.content.interfaces.find(item => item.id === interfaceId);
+  const savedContract = after.content.components.flatMap(item => item.functions).find(item => item.id === interfaceId);
   assert.equal(savedContract.operations[0].description, updatedDescription);
   assert.deepEqual(savedContract.operations.slice(1), contract.operations.slice(1));
 });
@@ -551,7 +628,7 @@ test("项目初始化和文档补丁可在没有 AGENTS.md 的目录中完成", 
   withProjectsRoot(t, catalog);
   const projectKey = "099-document-only";
   const root = path.join(catalog, projectKey);
-  await mkdir(path.join(root, "Runtime"), { recursive: true });
+  await mkdir(root, { recursive: true });
 
   const initialized = await initializeProjectDocuments({
     projectKey, name: "Document-only project", purposeMarkdown: "Project model.",
@@ -597,7 +674,7 @@ test("项目文档补丁接受 I 系列编号并发现两层项目目录", async
 });
 
 test("只发现两层目录，项目内停止，隔离同名项目和链接", async t => {
-  const { listLocalProjects, resolveProjectDirectory } = await import("../../../Backend/src/ProjectData/localWorkspaceData.ts");
+  const { listLocalProjects, resolveProjectDirectory } = await import("../../../Backend/src/ProjectData/ProjectStorage/localWorkspaceData.ts");
   const root = await mkdtemp(path.join(os.tmpdir(), "superwork-groups-"));
   t.after(() => rm(root, { recursive: true, force: true }));
   for (const name of ["004-sample", "B/B01-Superwork", "B/other", "B/other/inside", "研发 组/deep", "研发 组/子组/third", "A/demo", "B/demo", ".hidden/h", "node_modules/n"]) {
@@ -605,22 +682,29 @@ test("只发现两层目录，项目内停止，隔离同名项目和链接", as
     await mkdir(metadata, { recursive: true });
     await writeFile(path.join(metadata, "project.json"), JSON.stringify({ name }));
   }
-  await symlink(root, path.join(root, "B/loop"), "dir");
+  let symlinksSupported = true;
+  try { await symlink(root, path.join(root, "B/loop"), "dir"); }
+  catch (error) {
+    if (error && typeof error === "object" && "code" in error && ["EPERM", "EACCES"].includes(String(error.code))) symlinksSupported = false;
+    else throw error;
+  }
   await mkdir(path.join(root, "linked"));
-  await symlink(path.join(root, "004-sample/.Superwork"), path.join(root, "linked/.Superwork"), "dir");
+  if (symlinksSupported) await symlink(path.join(root, "004-sample/.Superwork"), path.join(root, "linked/.Superwork"), "dir");
   const projects = await listLocalProjects(root);
   assert.deepEqual(projects.map(item => item.id).sort(), ["004-sample", "A/demo", "B/demo", "B01-Superwork", "deep", "other"]);
   assert.deepEqual(projects.find(p => p.id === "deep").folders, ["研发 组"]);
   for (const item of projects) assert.equal(await resolveProjectDirectory(item.id, root), path.join(root, item.name));
   await mkdir(path.join(root, "uninitialized"));
   assert.equal(await resolveProjectDirectory("uninitialized", root), path.join(root, "uninitialized"));
-  for (const id of ["A", "B", "../004-sample", "B/B01-Superwork", "demo", "linked", "inside", "third", "研发 组/子组/third", "A/../B/demo"]) {
+  const invalidIds = ["A", "B", "../004-sample", "B/B01-Superwork", "demo", "inside", "third", "研发 组/子组/third", "A/../B/demo"];
+  if (symlinksSupported) invalidIds.push("linked");
+  for (const id of invalidIds) {
     await assert.rejects(resolveProjectDirectory(id, root));
   }
 });
 
 test("目录监听跟随第二层项目创建、文件夹改名和删除", async t => {
-  const { createProjectsCatalogWatcher, listLocalProjects } = await import("../../../Backend/src/ProjectData/localWorkspaceData.ts");
+  const { createProjectsCatalogWatcher, listLocalProjects } = await import("../../../Backend/src/ProjectData/ProjectStorage/localWorkspaceData.ts");
   const root = await mkdtemp(path.join(os.tmpdir(), "superwork-watch-"));
   const group = path.join(root, "客户端");
   await mkdir(group, { recursive: true });

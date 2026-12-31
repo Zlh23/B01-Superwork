@@ -5,8 +5,8 @@ import {renderToStaticMarkup} from 'react-dom/server';
 import {createRoot} from 'react-dom/client';
 import {JSDOM} from 'jsdom';
 import {ResizeDivider} from '../../../../Frontend/src/shared/ResizeDivider.tsx';
-import {readPersistedLayout, writePersistedLayout} from '../../../../Frontend/src/WorkspaceLayout/layoutSettings.ts';
-import {WorkspaceLayoutProvider, WorkspaceLayoutTree} from '../../../../Frontend/src/WorkspaceLayout/workspace/WorkspaceLayout.tsx';
+import {readPersistedLayout, writePersistedLayout} from '../../../src/WorkspaceLayout/DocumentWorkbench/layoutSettings.ts';
+import {WorkspaceLayoutProvider, WorkspaceLayoutTree} from '../../../src/WorkspaceLayout/DocumentWorkbench/workspace/WorkspaceLayout.tsx';
 import {DIVIDER_SIZE_PX, findSplitDefinition, WORKBENCH_LAYOUT_TREE} from '../../../../Frontend/src/shared/workbenchLayoutTree.ts';
 
 function splitNodes(node = WORKBENCH_LAYOUT_TREE, result = []) {
@@ -88,9 +88,9 @@ test('findSplitDefinition locates nested split nodes and returns undefined for a
 test('right workspace gives the document reader the full project region', () => {
   const workspace = WORKBENCH_LAYOUT_TREE.children.find(child => 'region' in child && child.region === 'rightWorkspace');
   assert.ok(workspace && 'layout' in workspace);
-  assert.equal(workspace.layout.id, 'projectReader');
-  assert.deepEqual(workspace.layout.children.map(child => child.region), ['documentReader']);
-  assert.deepEqual(workspace.layout.sizes, [1]);
+  assert.equal(workspace.layout.id, 'rightWorkspaceContent');
+  assert.deepEqual(workspace.layout.children.map(child => child.region), ['componentEntities', 'workbenchReader']);
+  assert.deepEqual(workspace.layout.sizes, [0.38, 0.62]);
 });
 
 test('workbench tree records only rendered workspace panes and their real split relationships', () => {
@@ -100,8 +100,8 @@ test('workbench tree records only rendered workspace panes and their real split 
   assert.equal(visualData.layout.id, 'environmentColumn');
   assert.deepEqual(visualData.layout.children.map(child => child.region), ['projectSummary', 'environment']);
   assert.equal(rightWorkspace.region, 'rightWorkspace');
-  assert.equal(rightWorkspace.layout.id, 'projectReader');
-  assert.deepEqual(rightWorkspace.layout.children.map(child => child.region), ['documentReader']);
+  assert.equal(rightWorkspace.layout.id, 'rightWorkspaceContent');
+  assert.deepEqual(rightWorkspace.layout.children.map(child => child.region), ['componentEntities', 'workbenchReader']);
 });
 
 test('WorkspaceLayoutTree renders one track and one labeled separator between each pane', async t => {

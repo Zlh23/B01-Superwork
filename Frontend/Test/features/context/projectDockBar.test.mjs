@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
-import { ProjectDockBar } from '../../../../Frontend/src/ProjectExplorer/components/ProjectDockBar.tsx';
+import { ProjectDockBar } from '../../../src/ProjectExplorer/ProjectBrowser/components/ProjectDockBar.tsx';
 
 test('ProjectDockBar exposes project choices and the selected project', () => {
   const html = renderToStaticMarkup(React.createElement(ProjectDockBar, {

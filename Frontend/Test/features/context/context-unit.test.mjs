@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import React, { act } from 'react';
 import { createRoot } from 'react-dom/client';
 import { JSDOM } from 'jsdom';
-import { useProjectWorkspace } from '../../../../Frontend/src/WorkspaceLayout/useProjectWorkspace.ts';
+import { useProjectWorkspace } from '../../../src/WorkspaceLayout/DocumentWorkbench/useProjectWorkspace.ts';
 
 test('a late snapshot response cannot overwrite a newer project selection', async t => {
   const dom = new JSDOM('<div id="root"></div>', { url: 'http://localhost/' });

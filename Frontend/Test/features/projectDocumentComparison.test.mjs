@@ -5,7 +5,7 @@ import os from "node:os";
 import path from "node:path";
 import { RPCHandler } from "../../../Backend/node_modules/@orpc/server/dist/adapters/fetch/index.js";
 import { router } from "../../../Backend/src/orpcRouter.ts";
-import { writeFreePortLayout } from "../../../Backend/src/ProjectData/freePortLayoutStore.ts";
+import { writeFreePortLayout } from "../../../Backend/src/ProjectData/GraphLayout/freePortLayoutStore.ts";
 import { superworkTest } from "../testKit.mjs";
 
 const projectRoot = path.resolve(process.cwd(), "..");

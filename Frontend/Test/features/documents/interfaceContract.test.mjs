@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { parseInterfaceContractMarkdown } from "../../../../Backend/src/ProjectData/interfaceContract.ts";
+import { parseInterfaceContractMarkdown } from "../../../../Backend/src/ProjectData/ProjectStorage/interfaceContract.ts";
 
 test("Interface 合约必须提供输入输出、描述和双方示例", () => {
   const parsed = parseInterfaceContractMarkdown(`## 输入\n\`{ id }\`\n\n## 输出\n\`Item\`\n\n## 描述\n读取条目。`);

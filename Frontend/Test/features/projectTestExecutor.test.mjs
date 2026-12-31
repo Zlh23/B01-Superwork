@@ -5,10 +5,11 @@ import { mkdir, mkdtemp, readFile, readdir, rm, writeFile } from "node:fs/promis
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { selectTaskTests, resolveTestReview, ingestTestRun, listProjectTestRuns, readCurrentProjectTestStatus, readProjectTestRun, runProjectTests, MAX_RUN_MS, MAX_ENTRY_MS } from "../../../Backend/src/ProjectValidation/testRunService.ts";
-import { captureTestSourceFingerprints } from "../../../Backend/src/ProjectValidation/testSourceState.ts";
-import { readProjectMap } from "../../../Backend/src/ProjectData/documentWriteService.ts";
-import { publishProjectRelease } from "../../../Backend/src/ProjectData/roadmapService.ts";
+import { cancelProjectTestRun, getProjectTestSchedulingStatus, resolveTestReview, ingestTestRun, listProjectTestRuns, readCurrentProjectTestStatus, readProjectTestRun, runProjectTests, startProjectTestRun, runAcceptanceGate, runTaskAcceptanceGate, MAX_RUN_MS, MAX_ENTRY_MS } from "../../../Backend/src/ProjectValidation/TestRunner/testRunService.ts";
+import { selectTaskTests } from "../../../Backend/src/ProjectData/ProjectStorage/testCatalogSelection.ts";
+import { captureTestSourceFingerprints } from "../../../Backend/src/ProjectValidation/TestEvidence/testSourceState.ts";
+import { readProjectMap } from "../../../Backend/src/ProjectData/ProjectService/documentWriteService.ts";
+import { publishProjectRelease } from "../../../Backend/src/ProjectData/VersionManagement/roadmapService.ts";
 import { superworkTest } from "../testKit.mjs";
 
 async function createFixture(root, key, mode = "pass", catalogMode = "present") {
@@ -27,7 +28,7 @@ async function createFixture(root, key, mode = "pass", catalogMode = "present") 
   await writeFile(path.join(testRoot, "hang.mjs"), "setInterval(() => {}, 1000);\n");
 
   const entries = mode === "pass" ? [
-    { id: "test-interface-demo", title: "Interface test", targets: [{ kind: "interface", id: "demo-api" }], files: ["Test/pass.mjs"] },
+    { id: "test-function-demo", title: "Function test", targets: [{ kind: "function", id: "demo-api" }], files: ["Test/pass.mjs"] },
     { id: "test-domain-demo", title: "Domain test", targets: [{ kind: "domain", id: "demo" }], files: ["Test/pass.mjs"] },
     { id: "test-environment-runtime", title: "Environment test", targets: [{ kind: "environment", id: "runtime" }], files: ["Test/pass.mjs"] },
     { id: "test-project-fixture", title: "Project test", targets: [{ kind: "project", id: key }], files: ["Test/pass.mjs"] },
@@ -40,6 +41,9 @@ async function createFixture(root, key, mode = "pass", catalogMode = "present") 
     domains: [
       { id: "demo", environmentId: "runtime", name: "Demo", accent: "#336699" },
     ],
+    components: [{ id: "demo-component", domainId: "demo", title: "Demo" }],
+    functions: [{ functionId: "demo-api", providerComponentId: "demo-component", callers: [{ externalEnvironmentId: "agent" }], title: "Demo API", name: "Module" }],
+    functionCalls: [],
     interfaces: [{ interfaceId: "demo-api", definitionDomainId: "demo", callers: [{ externalEnvironmentId: "agent" }] }],
     callbackRelations: [],
   };
@@ -47,7 +51,8 @@ async function createFixture(root, key, mode = "pass", catalogMode = "present") 
   if (mode === "pass" && !key.startsWith("scope-")) entries.splice(0, 3);
   const catalogEntry = entry => ({ ...entry, verification: "Run the declared project check.", expectedOutput: "The registered project test result is reported.", command: key.startsWith("scope-") ? ["node", "--title=" + entry.id] : ["node"], workingDirectory: "Runtime", judge: "exit-code" });
   const testCatalog = catalogMode === "present" ? {
-    interfaces: entries.filter(entry => entry.targets[0].kind === "interface").map(catalogEntry),
+    functions: entries.filter(entry => entry.targets[0].kind === "function").map(catalogEntry),
+    interfaces: [],
     domains: entries.filter(entry => entry.targets[0].kind === "domain").map(catalogEntry),
     environments: entries.filter(entry => entry.targets[0].kind === "environment").map(catalogEntry),
     project: entries.filter(entry => entry.targets[0].kind === "project").map(catalogEntry),
@@ -63,10 +68,10 @@ async function createFixture(root, key, mode = "pass", catalogMode = "present") 
   }));
   await writeFile(path.join(documents, "domains/demo.json"), JSON.stringify({
     id: "demo", environmentId: "runtime", name: "Demo", intro: "Fixture domain.", data: [], features: [],
-    interfaces: [{
+    components: [{ id: "demo-component", title: "Demo API", sourceDirectory: "src/Demo", data: [], features: [], functions: [{
       id: "demo-api", title: "Demo API", subtitle: "Module", descriptionMarkdown: "## 描述\nReturns readiness.",
       operations: [{ name: "ready", input: "ready()", output: "boolean", description: "Reads readiness.", inputExample: "ready()", outputExample: "true" }],
-    }],
+    }] }],
   }));
   return { projectRoot, reportDirectory: path.resolve("test-results/superwork-runs", key) };
 }
@@ -114,7 +119,8 @@ superworkTest(
     process.env.SUPERWORK_GIT_RUNNER = fileURLToPath(new URL("../support/fakeGitRunner.mjs", import.meta.url));
     process.env.SUPERWORK_GIT_FAKE = JSON.stringify({ remote: "https://github.com/owner/repo.git\n", delegate: true });
 
-    const result = await publishProjectRelease(key);
+    const report = await runAcceptanceGate(key, { kind: "project" });
+    const result = await publishProjectRelease(key, report);
     assert.equal(result.tag, "alpha-2.10");
     assert.equal(result.nextTag, "alpha-2.11");
     assert.equal(result.removedMilestones, 1);
@@ -149,7 +155,7 @@ superworkTest(
   assert.equal(map.testCatalog.project.length, 1);
 
   for (const [target, expectedCount] of [
-    [{ kind: "interface", id: "demo-api" }, 1],
+    [{ kind: "function", id: "demo-api" }, 1],
     [{ kind: "domain", id: "demo" }, 2],
     [{ kind: "environment", id: "runtime" }, 3],
     [{ kind: "project" }, 4],
@@ -189,9 +195,9 @@ superworkTest(
   }));
   const testRoot = path.join(fixture.projectRoot, "Runtime/Test");
   await writeFile(path.join(testRoot, "pass.mjs"), 'import { appendFileSync } from "node:fs"; appendFileSync("Test/invocations", "run\\n");');
-  const combined = await runProjectTests(projectKey, { kind: "milestone", id: "checkpoint" });
+  const combined = await runAcceptanceGate(projectKey, { kind: "milestone", id: "checkpoint" }, ["test-domain-demo", "test-domain-other", "test-function-demo"]);
   assert.equal(combined.state, "passed");
-  assert.deepEqual(combined.cases.map(entry => entry.testId).sort(), ["test-domain-demo", "test-domain-other", "test-interface-demo"]);
+  assert.deepEqual(combined.cases.map(entry => entry.testId).sort(), ["test-domain-demo", "test-domain-other", "test-function-demo"]);
   assert.equal(await readFile(path.join(testRoot, "invocations"), "utf8"), "run\nrun\n");
   assert.equal((await readProjectTestRun(projectKey, combined.runId)).scope.kind, "milestone");
   },
@@ -219,6 +225,39 @@ superworkTest(
     assert.equal(status.state, "untested");
     assert.deepEqual(status.summary, { total: 0, passed: 0, failed: 0, review: 0, untested: 0 });
     await assert.rejects(runProjectTests(projectKey, { kind: "project" }), /没有登记测试项/u);
+  },
+);
+
+superworkTest(
+  { testId: "test-interface-project-validation-task-reuses-current-evidence", targetIds: ["project-validation-test-runs"], requiresReview: false, expectedOutput: "任务完成门禁复用源码指纹仍匹配的通过证据，并保存可追溯的任务汇总 Run；不重复执行当前通过的测试。" },
+  import.meta.url,
+  "task acceptance gate reuses current passing test evidence",
+  async t => {
+    const projectsRoot = await mkdtemp(path.join(os.tmpdir(), "superwork-task-gate-reuse-"));
+    const previousRoot = process.env.SUPERWORK_PROJECTS_ROOT;
+    const projectKey = `task-gate-${randomUUID()}`;
+    const fixture = await createFixture(projectsRoot, projectKey);
+    process.env.SUPERWORK_PROJECTS_ROOT = projectsRoot;
+    t.after(async () => {
+      if (previousRoot === undefined) delete process.env.SUPERWORK_PROJECTS_ROOT;
+      else process.env.SUPERWORK_PROJECTS_ROOT = previousRoot;
+      await rm(fixture.reportDirectory, { recursive: true, force: true });
+      await rm(projectsRoot, { recursive: true, force: true });
+    });
+
+    const testId = "test-project-fixture";
+    const testFile = path.join(fixture.projectRoot, "Runtime/Test/pass.mjs");
+    await writeFile(testFile, 'import { appendFileSync } from "node:fs"; appendFileSync("Test/invocations", "run");');
+    const initial = await runProjectTests(projectKey, { kind: "task", id: "task-gate" }, {}, [testId]);
+    assert.equal(initial.state, "passed");
+
+    const gate = await runTaskAcceptanceGate(projectKey, "task-gate", [testId]);
+    assert.equal(gate.state, "passed");
+    assert.equal(gate.scope.kind, "task");
+    assert.equal(gate.summary.total, 1);
+    assert.equal(gate.cases[0].actualOutput.includes(initial.runId), true);
+    assert.equal(await readFile(path.join(fixture.projectRoot, "Runtime/Test/invocations"), "utf8"), "run");
+    assert.equal((await readProjectTestRun(projectKey, gate.runId)).scope.kind, "task");
   },
 );
 
@@ -281,7 +320,7 @@ superworkTest(
       complete: true,
       summary: { total: 1, passed: 1, failed: 0, review: 0, untested: 0 },
       sourceFingerprints: fingerprints,
-      cases: [{ title, file, state: "passed", expectedOutput: "Pass", actualOutput: "Pass", targetIds: ["demo-api"], sourceScopes: ["interface:demo-api"], requiresReview: false, review: { state: "not-required" }, events: [] }],
+      cases: [{ title, file, state: "passed", expectedOutput: "Pass", actualOutput: "Pass", targetIds: ["demo-api"], sourceScopes: ["function:demo-api"], requiresReview: false, review: { state: "not-required" }, events: [] }],
     };
     await ingestTestRun({ ...base, runId: randomUUID(), startedAt: new Date(now - 1_000).toISOString(), cases: [{ ...base.cases[0], testId: `${file}#${title}` }] });
     await ingestTestRun({ ...base, runId: randomUUID(), startedAt: new Date(now).toISOString(), cases: [{ ...base.cases[0], testId: "test-project-fixture" }] });
@@ -329,7 +368,7 @@ superworkTest(
     };
     const makeCase = title => ({
       testId: `${file}#${title}`, title, file, state: "passed", expectedOutput: "Pass", actualOutput: "Pass",
-      targetIds: ["demo-api"], sourceScopes: ["interface:demo-api"], requiresReview: false,
+      targetIds: ["demo-api"], sourceScopes: ["function:demo-api"], requiresReview: false,
       review: { state: "not-required" }, events: [],
     });
     const oldReport = { ...base, runId: randomUUID(), startedAt: new Date(now - 1_000).toISOString(), cases: [makeCase("old title")] };
@@ -485,7 +524,7 @@ superworkTest(
     assert.deepEqual(new Set(runs.map(report => report.runId)), new Set([previous.runId, current.runId]));
     assert.deepEqual((await readdir(fixture.reportDirectory)).filter(file => file.endsWith(".json") && file !== "index.json").sort(), [`${current.runId}.json`, `${previous.runId}.json`].sort());
     await assert.rejects(readFile(path.join(fixture.reportDirectory, `${expired.runId}.json`)), { code: "ENOENT" });
-    await assert.rejects((await import("../../../Backend/src/ProjectValidation/testRunService.ts")).readProjectTestRun(projectKey, expired.runId), /找不到|ENOENT/u);
+    await assert.rejects((await import("../../../Backend/src/ProjectValidation/TestRunner/testRunService.ts")).readProjectTestRun(projectKey, expired.runId), /找不到|ENOENT/u);
     assert.equal((await readCurrentProjectTestStatus(projectKey)).cases[0].testId, "test-project-fixture");
     assert.equal((await listProjectTestRuns(projectKey, 1)).length, 1, "history pagination remains bounded after cleanup");
 
@@ -500,7 +539,7 @@ superworkTest(
     await ingestTestRun(next);
     runs = await listProjectTestRuns(projectKey, 10);
     assert.deepEqual(new Set(runs.map(report => report.runId)), new Set([current.runId, next.runId]));
-    await assert.rejects((await import("../../../Backend/src/ProjectValidation/testRunService.ts")).readProjectTestRun(projectKey, previous.runId), /找不到|ENOENT/u);
+    await assert.rejects((await import("../../../Backend/src/ProjectValidation/TestRunner/testRunService.ts")).readProjectTestRun(projectKey, previous.runId), /找不到|ENOENT/u);
     const index = JSON.parse(await readFile(path.join(fixture.reportDirectory, "index.json"), "utf8"));
     assert.equal(index.runs.some(item => item.runId === previous.runId), false, "expired report pointers are removed from the derived index");
   },
@@ -523,8 +562,8 @@ superworkTest(
     await rm(projectsRoot, { recursive: true, force: true });
   });
 
-  assert.equal(MAX_RUN_MS, 300_000);
-  assert.equal(MAX_ENTRY_MS, 75_000);
+  assert.equal(MAX_RUN_MS, 900_000);
+  assert.equal(MAX_ENTRY_MS, 300_000);
   const failed = await runProjectTests(fixtureIds[0], { kind: "project" }, { maxEntryMs: 2_000 });
   assert.equal(failed.state, "failed");
   assert.equal(failed.cases[0].state, "failed");
@@ -559,7 +598,7 @@ superworkTest(
     const suite = entries[0];
     suite.command = ["node", "Test/pass.mjs"];
     suite.files = [];
-    suite.owner = { kind: "interface", domainId: "demo", id: "demo-api" };
+    suite.owner = { kind: "function", domainId: "demo", componentId: "demo-component", id: "demo-api" };
     await writeFile(path.join(fixture.projectRoot, "Runtime/Test/pass.mjs"), "import {appendFileSync} from 'node:fs'; appendFileSync('invocations', 'run');");
     entries.push({ ...suite, id: "duplicate" });
     const observed = { ...suite, id: "observed", judge: "json",
@@ -588,15 +627,330 @@ superworkTest(
 
 
 superworkTest(
-  { testId: "task-domain-selection", targetIds: ["project-validation-test-runs"], requiresReview: false, expectedOutput: "任务可按关联 Domain 和 Interface 选择内部或外部接口所有者的测试。" },
-  import.meta.url, "task selection spans declared domains and interfaces and excludes unrelated owners", () => {
-    const owned = (id, domainId, kind = "feature") => ({ id, judge: "exit-code", targets:[], owner:{ kind, domainId, id } });
-    const external = { id:"provider-api", judge:"exit-code", targets:[{kind:"interface",id:"provider-api"}], owner:{kind:"interface",externalEnvironmentId:"provider",id:"provider-api"} };
-    const snapshot = { environments:[{domains:[{id:"a",interfaces:[]},{id:"b",interfaces:[]},{id:"c",interfaces:[]}]}], project:{projectGraph:{externalEnvironments:[{id:"provider",interfaces:[{id:"provider-api",callers:[{domainId:"a"}]}]}]}}, testCatalog:{
-      interfaces:[external], environments:[], domains:[], project:[owned("one","a"), owned("two","b","interface"), owned("outside","c")],
+  { testId: "task-domain-selection", targetIds: ["project-validation-test-runs"], requiresReview: false, expectedOutput: "任务按关联 Domain 和 Function 选择内部或外部 Function 所有者的测试。" },
+  import.meta.url, "task selection spans declared domains and functions and excludes unrelated owners", () => {
+    const owned = (id, domainId, kind = "feature") => ({
+      id,
+      judge: "exit-code",
+      targets: [],
+      owner: kind === "function" ? { kind, domainId, componentId: `${domainId}-component`, id } : { kind, domainId, id },
+    });
+    const external = { id:"provider-api", judge:"exit-code", targets:[{kind:"function",id:"provider-api"}], owner:{kind:"function",externalEnvironmentId:"provider",id:"provider-api"} };
+    const snapshot = { environments:[{domains:[{id:"a",components:[]},{id:"b",components:[]},{id:"c",components:[]}]}], project:{projectGraph:{externalEnvironments:[{id:"provider",functions:[{id:"provider-api",callers:[{domainId:"a"}]}]}]}}, testCatalog:{
+      functions:[external], environments:[], domains:[], project:[owned("one","a"), owned("two","b","function"), owned("outside","c")],
     }};
     const task = {testTargets:["a","b"].map(id => ({kind:"domain",id})), relatedDocuments:[]};
     assert.deepEqual(selectTaskTests(snapshot,task,true).map(test => test.id), ["provider-api","one","two"]);
-    assert.deepEqual(selectTaskTests(snapshot,{...task,testTargets:[{kind:"interface",id:"provider-api"}]},true).map(test => test.id), ["provider-api"]);
+    assert.deepEqual(selectTaskTests(snapshot,{...task,testTargets:[{kind:"function",id:"provider-api"}]},true).map(test => test.id), ["provider-api"]);
     assert.throws(() => selectTaskTests(snapshot,{...task,testTargets:[{kind:"project"}]},true), /Domain/u);
+  });
+
+superworkTest(
+  { testId: "task-component-selection", targetIds: ["project-validation-test-runs"], requiresReview: false, expectedOutput: "任务按 Component 选择其自身、所属 Feature 和所提供 Function 的测试，并排除同 Domain 的其他 Component。" },
+  import.meta.url, "task component scope selects only tests owned by that component and its records", () => {
+    const component = { id: "editor", domainId: "ui", functions: [{ id: "editor-api" }], features: [{ id: "editor-workflow" }] };
+    const sibling = { id: "settings", domainId: "ui", functions: [{ id: "settings-api" }], features: [{ id: "settings-workflow" }] };
+    const entry = (id, owner) => ({ id, title: id, owner, targets: [], judge: "exit-code" });
+    const snapshot = {
+      environments: [{ domains: [{ id: "ui", components: [component, sibling] }] }],
+      project: { projectGraph: { externalEnvironments: [] } },
+      testCatalog: { components: [
+        entry("editor-component", { kind: "component", domainId: "ui", id: "editor" }),
+        entry("editor-feature", { kind: "feature", domainId: "ui", id: "editor-workflow" }),
+        entry("editor-function", { kind: "function", domainId: "ui", componentId: "editor", id: "editor-api" }),
+        entry("settings-component", { kind: "component", domainId: "ui", id: "settings" }),
+        entry("settings-feature", { kind: "feature", domainId: "ui", id: "settings-workflow" }),
+        entry("settings-function", { kind: "function", domainId: "ui", componentId: "settings", id: "settings-api" }),
+      ] },
+    };
+    assert.deepEqual(
+      selectTaskTests(snapshot, { testTargets: [{ kind: "component", id: "editor" }] }, true).map(test => test.id),
+      ["editor-component", "editor-feature", "editor-function"],
+    );
+    assert.throws(
+      () => selectTaskTests(snapshot, { testTargets: [{ kind: "component", id: "missing" }] }, true),
+      /有效的 Component/u,
+    );
+  });
+
+superworkTest(
+  { testId: "resource-tag-parallel-test-runs", targetIds: ["project-validation-test-runs"], requiresReview: false, expectedOutput: "单次项目运行内独立调用并行执行，冲突标签阻塞时可跳过队首，并发报告按目录顺序；项目并发上限跨run共享。" },
+  import.meta.url, "parallel invocation scheduler respects resource tags and report order", async t => {
+    const root = await mkdtemp(path.join(os.tmpdir(), "superwork-parallel-runs-"));
+    const key = `scope-parallel-${randomUUID()}`;
+    const fixture = await createFixture(root, key);
+    const old = process.env.SUPERWORK_PROJECTS_ROOT;
+    process.env.SUPERWORK_PROJECTS_ROOT = root;
+    t.after(async () => {
+      if (old === undefined) delete process.env.SUPERWORK_PROJECTS_ROOT;
+      else process.env.SUPERWORK_PROJECTS_ROOT = old;
+      await rm(fixture.reportDirectory, { recursive: true, force: true });
+      await rm(root, { recursive: true, force: true });
+    });
+    const catalogPath = path.join(fixture.projectRoot, ".Superwork/test.json");
+    const catalog = JSON.parse(await readFile(catalogPath, "utf8"));
+    const entries = ["functions", "domains", "environments", "project"].flatMap(group => catalog.testCatalog[group]);
+    assert.equal(entries.length, 4);
+    for (const [index, entry] of entries.entries()) {
+      entry.command = ["node"];
+      entry.files = [`Test/parallel-${index}.mjs`];
+      entry.resourceTags = index < 2 ? ["shared-device"] : index === 2 ? ["other-device"] : [];
+      await writeFile(path.join(fixture.projectRoot, `Runtime/Test/parallel-${index}.mjs`),
+        `console.log("start ${index} " + Date.now()); await new Promise(resolve => setTimeout(resolve, 500)); console.log("end ${index} " + Date.now());\n`);
+    }
+    await writeFile(catalogPath, JSON.stringify(catalog));
+    const projectPath = path.join(fixture.projectRoot, ".Superwork/project.json");
+    const project = JSON.parse(await readFile(projectPath, "utf8"));
+    project.schemaVersion = 10;
+    project.testExecution = { maxParallelTests: 4, timeoutMs: 60_000 };
+    await writeFile(projectPath, JSON.stringify(project));
+
+    const singleRunPromise = runProjectTests(key, { kind: "project" });
+    let singleStatus;
+    for (let attempt = 0; attempt < 20; attempt += 1) {
+      singleStatus = await getProjectTestSchedulingStatus(key);
+      if (singleStatus.queued.length && singleStatus.running.length >= 3) break;
+      await new Promise(resolve => setTimeout(resolve, 20));
+    }
+    assert.equal(singleStatus.running.some(item => item.testId === entries[2].id), true,
+      "an unblocked later invocation should bypass the blocked queue head");
+    assert.equal(singleStatus.queued.some(item => item.testId === entries[1].id), true,
+      "the second invocation sharing the first invocation's resource should wait");
+    const singleReport = await singleRunPromise;
+    assert.deepEqual(singleReport.cases.map(item => item.testId), entries.map(item => item.id));
+    assert.ok(Date.parse(singleReport.finishedAt) >= Date.parse(singleReport.startedAt));
+    assert.ok(singleReport.cases.every(item => item.durationMs > 0));
+    const singleIntervals = singleReport.cases.map(item => ({
+      start: Number(item.actualOutput.match(/start \d+ (\d+)/u)?.[1]),
+      end: Number(item.actualOutput.match(/end \d+ (\d+)/u)?.[1]),
+      resourceTags: entries.find(entry => entry.id === item.testId).resourceTags,
+    }));
+    assert.ok(singleIntervals[0].end <= singleIntervals[1].start || singleIntervals[1].end <= singleIntervals[0].start,
+      "same-tag invocations in one run must not overlap");
+    const singleEvents = singleIntervals.flatMap(item => [{ at: item.start, delta: 1 }, { at: item.end, delta: -1 }])
+      .sort((left, right) => left.at - right.at || left.delta - right.delta);
+    let singleActive = 0;
+    let singlePeak = 0;
+    for (const event of singleEvents) { singleActive += event.delta; singlePeak = Math.max(singlePeak, singleActive); }
+    assert.ok(singlePeak >= 3, `one run should execute independent invocations concurrently, peak was ${singlePeak}`);
+
+    project.testExecution = { maxParallelTests: 2, timeoutMs: 60_000 };
+    await writeFile(projectPath, JSON.stringify(project));
+    const wallStart = Date.now();
+    const reports = await Promise.all([
+      runProjectTests(key, { kind: "project" }),
+      runProjectTests(key, { kind: "project" }),
+    ]);
+    const wallDuration = Date.now() - wallStart;
+    assert.ok(reports.every(report => report.cases.map(item => item.testId).join() === entries.map(item => item.id).join()));
+    assert.ok(reports.every(report => report.cases.every(item => item.state === "passed")));
+    assert.ok(wallDuration < 5_000, `expected bounded parallel execution, took ${wallDuration}ms`);
+    const intervals = reports.flatMap(report => report.cases.map((item, entryIndex) => {
+      const start = Number(item.actualOutput.match(/start \d+ (\d+)/u)?.[1]);
+      const end = Number(item.actualOutput.match(/end \d+ (\d+)/u)?.[1]);
+      assert.ok(Number.isFinite(start) && Number.isFinite(end), item.actualOutput);
+      return { start, end, resourceTags: entries[entryIndex].resourceTags ?? [] };
+    }));
+    const tagged = intervals.filter(item => item.resourceTags.includes("shared-device"));
+    for (let left = 0; left < tagged.length; left += 1) for (let right = left + 1; right < tagged.length; right += 1) {
+      assert.ok(tagged[left].end <= tagged[right].start || tagged[right].end <= tagged[left].start,
+        "entries in different runs sharing a resource tag must not overlap");
+    }
+    const events = intervals.flatMap((item, index) => [{ at: item.start, delta: 1 }, { at: item.end, delta: -1 }])
+      .sort((left, right) => left.at - right.at || left.delta - right.delta);
+    let active = 0;
+    let peak = 0;
+    for (const event of events) { active += event.delta; peak = Math.max(peak, active); }
+    assert.equal(peak, 2, `project-wide maxParallelTests must cap concurrent entries across runs at 2, got ${peak}`);
+
+    // This fixture uses the persisted project timeout, with one hanging child
+    // and three queued same-tag entries so both active and never-started cases
+    // are recorded before the scheduling resources are checked for release.
+    for (const [index, entry] of entries.entries()) {
+      entry.command = ["node"];
+      entry.files = [`Test/project-timeout-${index}.mjs`];
+      entry.resourceTags = ["persistent-timeout-device"];
+      await writeFile(path.join(fixture.projectRoot, `Runtime/Test/project-timeout-${index}.mjs`),
+        index === 0 ? "setInterval(() => {}, 1000);\n" : "await new Promise(resolve => setTimeout(resolve, 10_000));\n");
+    }
+    await writeFile(catalogPath, JSON.stringify(catalog));
+    project.testExecution = { maxParallelTests: 1, timeoutMs: 1_000 };
+    await writeFile(projectPath, JSON.stringify(project));
+    const timeoutStart = Date.now();
+    const persistedTimeoutReport = await runProjectTests(key, { kind: "project" });
+    const timeoutWallMs = Date.now() - timeoutStart;
+    assert.ok(timeoutWallMs >= 900 && timeoutWallMs < 5_000,
+      `persisted 1000ms timeout should bound the run, elapsed ${timeoutWallMs}ms`);
+    assert.equal(persistedTimeoutReport.complete, false);
+    assert.equal(persistedTimeoutReport.exitCode, 124);
+    assert.deepEqual(persistedTimeoutReport.cases.map(item => item.testId), entries.map(item => item.id));
+    assert.ok(persistedTimeoutReport.cases.every(item => item.state === "untested"));
+    assert.match(persistedTimeoutReport.cases[0].actualOutput, /测试运行已取消/u,
+      "the active entry should be recorded as terminated");
+    assert.ok(persistedTimeoutReport.cases.slice(1).every(item => item.actualOutput.includes("测试运行已取消")),
+      "queued entries should be recorded without starting their commands");
+    const afterPersistedTimeout = await getProjectTestSchedulingStatus(key);
+    assert.equal(afterPersistedTimeout.running.length, 0);
+    assert.equal(afterPersistedTimeout.queued.length, 0);
+  });
+
+superworkTest(
+  { testId: "test-run-active-cancellation", targetIds: ["project-validation-test-runs"], requiresReview: false, expectedOutput: "活动测试运行取消后会终止子进程、写入不完整报告并释放调度资源。" },
+  import.meta.url, "active test run cancellation stops its child and releases its slot", async t => {
+    const root = await mkdtemp(path.join(os.tmpdir(), "superwork-cancel-run-"));
+    const key = `cancel-${randomUUID()}`;
+    const fixture = await createFixture(root, key, "hang");
+    const old = process.env.SUPERWORK_PROJECTS_ROOT;
+    process.env.SUPERWORK_PROJECTS_ROOT = root;
+    t.after(async () => {
+      if (old === undefined) delete process.env.SUPERWORK_PROJECTS_ROOT;
+      else process.env.SUPERWORK_PROJECTS_ROOT = old;
+      await rm(fixture.reportDirectory, { recursive: true, force: true });
+      await rm(root, { recursive: true, force: true });
+    });
+    const projectPath = path.join(fixture.projectRoot, ".Superwork/project.json");
+    const project = JSON.parse(await readFile(projectPath, "utf8"));
+    project.schemaVersion = 10;
+    project.testExecution = { maxParallelTests: 1, timeoutMs: 60_000 };
+    await writeFile(projectPath, JSON.stringify(project));
+    const request = await startProjectTestRun(key, { target: { kind: "project" } });
+    assert.equal(request.phase, "running");
+    const before = await getProjectTestSchedulingStatus(key);
+    assert.equal(before.running.some(item => item.runId === request.runId), true);
+    await new Promise(resolve => setTimeout(resolve, 150));
+    assert.equal(cancelProjectTestRun(key, request.runId), true);
+    let report;
+    for (let attempt = 0; attempt < 30; attempt += 1) {
+      try { report = await readProjectTestRun(key, request.runId); break; }
+      catch { await new Promise(resolve => setTimeout(resolve, 50)); }
+    }
+    assert.ok(report, "cancelled run should retain a report");
+    assert.equal(report.complete, false);
+    assert.equal(report.cases[0].state, "untested");
+    const after = await getProjectTestSchedulingStatus(key);
+    assert.equal(after.running.some(item => item.runId === request.runId), false);
+    assert.equal(after.queued.some(item => item.runId === request.runId), false);
+  });
+
+superworkTest(
+  { testId: "test-run-failure-timeout-release", targetIds: ["project-validation-test-runs"], requiresReview: false, expectedOutput: "子进程超时终止和失败结束后资源锁均释放，后续冲突调用继续执行。" },
+  import.meta.url, "timed out and failed invocations release resource tags", async t => {
+    const root = await mkdtemp(path.join(os.tmpdir(), "superwork-release-tags-"));
+    const key = `scope-release-${randomUUID()}`;
+    const fixture = await createFixture(root, key);
+    const old = process.env.SUPERWORK_PROJECTS_ROOT;
+    process.env.SUPERWORK_PROJECTS_ROOT = root;
+    t.after(async () => {
+      if (old === undefined) delete process.env.SUPERWORK_PROJECTS_ROOT;
+      else process.env.SUPERWORK_PROJECTS_ROOT = old;
+      await rm(fixture.reportDirectory, { recursive: true, force: true });
+      await rm(root, { recursive: true, force: true });
+    });
+    const catalogPath = path.join(fixture.projectRoot, ".Superwork/test.json");
+    const catalog = JSON.parse(await readFile(catalogPath, "utf8"));
+    const entries = ["functions", "domains", "environments", "project"].flatMap(group => catalog.testCatalog[group]);
+    for (const [index, entry] of entries.entries()) {
+      entry.command = ["node"];
+      entry.files = [`Test/release-${index}.mjs`];
+      entry.resourceTags = index < 2 ? ["device"] : ["cpu"];
+      const source = index === 0 ? "setInterval(() => {}, 1000);" : index === 2 ? "process.exit(9);" : "process.exit(0);";
+      await writeFile(path.join(fixture.projectRoot, `Runtime/Test/release-${index}.mjs`), `${source}\n`);
+    }
+    await writeFile(catalogPath, JSON.stringify(catalog));
+    const projectPath = path.join(fixture.projectRoot, ".Superwork/project.json");
+    const project = JSON.parse(await readFile(projectPath, "utf8"));
+    project.schemaVersion = 10;
+    project.testExecution = { maxParallelTests: 1, timeoutMs: 30_000 };
+    await writeFile(projectPath, JSON.stringify(project));
+
+    const report = await runProjectTests(key, { kind: "project" }, { maxEntryMs: 100 });
+    assert.equal(report.complete, true, "per-entry failure and timeout still produce a complete run report");
+    assert.deepEqual(report.cases.map(item => item.state), ["failed", "passed", "failed", "passed"]);
+    assert.match(report.cases[0].actualOutput, /超时终止/u);
+    assert.ok(report.cases[1].durationMs > 0, "same-tag entry after timeout should start");
+    assert.ok(report.cases[3].durationMs > 0, "same-tag entry after failure should start");
+  });
+
+superworkTest(
+  { testId: "legacy-test-run-serial-scheduler", targetIds: ["project-validation-test-runs"], requiresReview: false, expectedOutput: "未配置新并发设置的旧项目仍串行执行测试调用。" },
+  import.meta.url, "legacy project test runs remain serial", async t => {
+    const root = await mkdtemp(path.join(os.tmpdir(), "superwork-legacy-serial-"));
+    const key = `scope-legacy-${randomUUID()}`;
+    const fixture = await createFixture(root, key);
+    const old = process.env.SUPERWORK_PROJECTS_ROOT;
+    process.env.SUPERWORK_PROJECTS_ROOT = root;
+    t.after(async () => {
+      if (old === undefined) delete process.env.SUPERWORK_PROJECTS_ROOT;
+      else process.env.SUPERWORK_PROJECTS_ROOT = old;
+      await rm(fixture.reportDirectory, { recursive: true, force: true });
+      await rm(root, { recursive: true, force: true });
+    });
+    const catalogPath = path.join(fixture.projectRoot, ".Superwork/test.json");
+    const catalog = JSON.parse(await readFile(catalogPath, "utf8"));
+    const entries = ["functions", "domains", "environments", "project"].flatMap(group => catalog.testCatalog[group]);
+    for (const [index, entry] of entries.entries()) {
+      entry.command = ["node"];
+      entry.files = [`Test/serial-${index}.mjs`];
+      await writeFile(path.join(fixture.projectRoot, `Runtime/Test/serial-${index}.mjs`), "await new Promise(resolve => setTimeout(resolve, 150));\n");
+    }
+    await writeFile(catalogPath, JSON.stringify(catalog));
+    const run = runProjectTests(key, { kind: "project" });
+    let status;
+    for (let attempt = 0; attempt < 15; attempt += 1) {
+      status = await getProjectTestSchedulingStatus(key);
+      if (status.queued.length >= 2) break;
+      await new Promise(resolve => setTimeout(resolve, 20));
+    }
+    assert.equal(status.maxParallelTests, 1);
+    assert.equal(status.running.length, 1);
+    assert.equal(status.queued.length, 3);
+    const report = await run;
+    assert.equal(report.cases.length, 4);
+    assert.equal(report.complete, true);
+  });
+
+superworkTest(
+  { testId: "test-run-queued-cancellation", targetIds: ["project-validation-test-runs"], requiresReview: false, expectedOutput: "等待中的测试运行可取消并保存未测报告，且不会执行其子进程。" },
+  import.meta.url, "queued test run cancellation writes an untested report", async t => {
+    const root = await mkdtemp(path.join(os.tmpdir(), "superwork-cancel-queued-"));
+    const key = `cancel-queued-${randomUUID()}`;
+    const fixture = await createFixture(root, key);
+    const old = process.env.SUPERWORK_PROJECTS_ROOT;
+    process.env.SUPERWORK_PROJECTS_ROOT = root;
+    t.after(async () => {
+      if (old === undefined) delete process.env.SUPERWORK_PROJECTS_ROOT;
+      else process.env.SUPERWORK_PROJECTS_ROOT = old;
+      await rm(fixture.reportDirectory, { recursive: true, force: true });
+      await rm(root, { recursive: true, force: true });
+    });
+    await writeFile(path.join(fixture.projectRoot, "Runtime/Test/pass.mjs"), "await new Promise(resolve => setTimeout(resolve, 600));\n");
+    const projectPath = path.join(fixture.projectRoot, ".Superwork/project.json");
+    const project = JSON.parse(await readFile(projectPath, "utf8"));
+    project.schemaVersion = 10;
+    project.testExecution = { maxParallelTests: 1, timeoutMs: 60_000 };
+    await writeFile(projectPath, JSON.stringify(project));
+
+    const first = await startProjectTestRun(key, { target: { kind: "project" } });
+    const second = await startProjectTestRun(key, { target: { kind: "project" } });
+    assert.equal(first.phase, "running");
+    assert.equal(second.phase, "queued");
+    assert.equal(cancelProjectTestRun(key, second.runId), true);
+    let canceledReport;
+    for (let attempt = 0; attempt < 30; attempt += 1) {
+      try { canceledReport = await readProjectTestRun(key, second.runId); break; }
+      catch { await new Promise(resolve => setTimeout(resolve, 40)); }
+    }
+    assert.ok(canceledReport);
+    assert.equal(canceledReport.complete, false);
+    assert.equal(canceledReport.cases[0].state, "untested");
+    let firstReport;
+    for (let attempt = 0; attempt < 40; attempt += 1) {
+      try { firstReport = await readProjectTestRun(key, first.runId); break; }
+      catch { await new Promise(resolve => setTimeout(resolve, 40)); }
+    }
+    assert.ok(firstReport);
+    assert.equal(firstReport.complete, true);
+    const final = await getProjectTestSchedulingStatus(key);
+    assert.equal(final.queued.some(item => item.runId === second.runId), false);
+    assert.equal(final.running.some(item => item.runId === first.runId), false);
   });

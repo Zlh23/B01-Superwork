@@ -3,7 +3,7 @@ import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import test from "node:test";
-import { createLocalProjectWatcher } from "../../../Backend/src/ProjectData/localWorkspaceData.ts";
+import { createLocalProjectWatcher } from "../../../Backend/src/ProjectData/ProjectStorage/localWorkspaceData.ts";
 
 function nextChange(state) {
   return new Promise((resolve, reject) => {

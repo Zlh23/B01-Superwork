@@ -1,4 +1,4 @@
-import { listLocalProjects } from "../../../ProjectData/localWorkspaceData";
+import { listLocalProjects } from "../../../ProjectData/ProjectStorage/localWorkspaceData";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";

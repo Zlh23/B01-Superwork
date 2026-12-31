@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { superworkTest } from "../testKit.mjs";
 
-const componentSource = readFileSync(fileURLToPath(new URL("../../../Frontend/src/ProjectTestView/components/TestWindow.tsx", import.meta.url)), "utf8");
+const componentSource = readFileSync(fileURLToPath(new URL("../../src/ProjectTestView/TestWindow/components/TestWindow.tsx", import.meta.url)), "utf8");
 
 superworkTest(
   { testId: "test-interface-test-window-component", targetIds: ["test-window-component"], requiresReview: false, expectedOutput: "测试浮窗包含判定结果与未运行统计、按文档层级折叠的目录，并在详情中展示预期、实际结果与诊断输出。" },

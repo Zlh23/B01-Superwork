@@ -1,5 +1,5 @@
-import { ensureProjectFreePortLayouts, getFreePortLayoutJobStatus } from "../../../../ProjectData/freePortLayoutService";
-import { readFreePortLayout } from "../../../../ProjectData/freePortLayoutStore";
+import { ensureProjectFreePortLayouts, getFreePortLayoutJobStatus } from "../../../../ProjectData/GraphLayout/freePortLayoutService";
+import { readFreePortLayout } from "../../../../ProjectData/GraphLayout/freePortLayoutStore";
 
 export const dynamic = "force-dynamic";
 

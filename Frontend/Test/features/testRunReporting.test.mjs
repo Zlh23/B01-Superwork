@@ -3,12 +3,13 @@ import { randomUUID } from "node:crypto";
 import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
+import { fileURLToPath } from "node:url";
 import { checkTestRunForTag } from "../../scripts/test-run-gate.mjs";
-import { isGeneratedTestFilePresent, previewTestOutput, readProjectTestRun, resolveCurrentTestCase, resolveTestScopeFiles, selectCurrentTestStatus, selectLatestGeneratedIdsByFile, selectProjectTestRunDetails, summarizeNonPassingTestCases } from "../../../Backend/src/ProjectValidation/testRunService.ts";
+import { isGeneratedTestFilePresent, previewTestOutput, readProjectTestRun, resolveCurrentTestCase, resolveTestScopeFiles, selectCurrentTestStatus, selectLatestGeneratedIdsByFile, selectProjectTestRunDetails, summarizeNonPassingTestCases } from "../../../Backend/src/ProjectValidation/TestRunner/testRunService.ts";
 import { RPCHandler } from "../../../Backend/node_modules/@orpc/server/dist/adapters/fetch/index.js";
 import { router } from "../../../Backend/src/orpcRouter.ts";
 import { createReceiver } from "../../../Backend/node_modules/@a01/devconsole-node/index.js";
-import { createA01Listener } from "../../../Backend/src/ProjectValidation/devConsole.ts";
+import { createA01Listener } from "../../../Backend/src/ProjectValidation/TestRunner/devConsole.ts";
 import { superworkTest } from "../testKit.mjs";
 
 superworkTest(
@@ -164,16 +165,23 @@ superworkTest(
   import.meta.url,
   "MCP test scopes resolve project-relative files across the registered hierarchy",
   async () => {
-    const interfaceFiles = await resolveTestScopeFiles("B01-Superwork", { kind: "interface", id: "superwork-mcp-api" });
-    assert.ok(interfaceFiles.includes("Frontend/Test/features/superworkMcp.test.mjs"));
-    assert.ok(!interfaceFiles.includes("Frontend/Test/layout/workbench.test.mjs"));
+    const previousRoot = process.env.SUPERWORK_PROJECTS_ROOT;
+    process.env.SUPERWORK_PROJECTS_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../../..");
+    try {
+    const functionFiles = await resolveTestScopeFiles("B01-Superwork", { kind: "function", id: "superwork-mcp-api" });
+    assert.ok(functionFiles.includes("Frontend/Test/features/superworkMcp.test.mjs"));
+    assert.ok(!functionFiles.includes("Frontend/Test/layout/workbench.test.mjs"));
     const domainFiles = await resolveTestScopeFiles("B01-Superwork", { kind: "domain", id: "project-validation" });
     assert.ok(domainFiles.includes("Frontend/Test/features/testPresentation.test.mjs"));
     const environmentFiles = await resolveTestScopeFiles("B01-Superwork", { kind: "environment", id: "frontend" });
     assert.ok(environmentFiles.includes("Frontend/Test/features/projectCoverage.test.mjs"));
     const projectFiles = await resolveTestScopeFiles("B01-Superwork", { kind: "project" });
     assert.ok(projectFiles.length > domainFiles.length);
-    await assert.rejects(resolveTestScopeFiles("B01-Superwork", { kind: "interface", id: "missing-interface" }), /找不到 Interface/u);
+    await assert.rejects(resolveTestScopeFiles("B01-Superwork", { kind: "function", id: "missing-function" }), /找不到 Function/u);
+    } finally {
+      if (previousRoot === undefined) delete process.env.SUPERWORK_PROJECTS_ROOT;
+      else process.env.SUPERWORK_PROJECTS_ROOT = previousRoot;
+    }
   },
 );
 

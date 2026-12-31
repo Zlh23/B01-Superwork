@@ -1,5 +1,5 @@
-import { assertLocalhostMcpRequest } from "../../../ProjectData/localhostGuard";
-import { ingestTestRun, listProjectTestRuns } from "../../../ProjectValidation/testRunService";
+import { assertLocalhostMcpRequest } from "../../../ProjectData/ProjectService/localhostGuard";
+import { ingestTestRun, listProjectTestRuns } from "../../../ProjectValidation/TestRunner/testRunService";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";

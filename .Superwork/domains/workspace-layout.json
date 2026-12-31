@@ -3,247 +3,293 @@
   "environmentId": "frontend",
   "name": "WorkspaceLayout",
   "intro": "作为工作台组合入口，管理分栏结构、已保存比例、文档焦点导航与项目任务/Plan；工作台布局层级由 shared/workbenchLayoutTree.ts 的命名区域树描述，并由 WorkspaceLayoutTree 递归组合，区域组件只提供对应内容。消费 ProjectData 的项目状态和计划数据，并组合 ProjectExplorer 的图表、详情、源码视图及 ProjectValidation 的测试浮窗。项目定位由项目任务数据提供，在项目图上方展示。",
-  "data": [
+  "components": [
     {
-      "id": "workbench-layout-tree",
-      "title": "工作台布局树",
-      "subtitle": "SplitDefinition",
-      "fields": [
+      "id": "workspace-layout-component",
+      "title": "DocumentWorkbench",
+      "sourceDirectory": "Frontend/src/WorkspaceLayout/DocumentWorkbench",
+      "data": [
         {
-          "name": "id",
-          "type": "string",
-          "required": true,
-          "description": "分隔区域的稳定布局键。"
+          "id": "workbench-layout-tree",
+          "title": "工作台布局树",
+          "subtitle": "SplitDefinition",
+          "fields": [
+            {
+              "name": "id",
+              "type": "string",
+              "required": true,
+              "description": "分隔区域的稳定布局键。"
+            },
+            {
+              "name": "axis",
+              "type": "horizontal | vertical",
+              "required": true,
+              "description": "分隔方向。"
+            },
+            {
+              "name": "sizes",
+              "type": "number[]",
+              "required": true,
+              "description": "子区域的初始比例。"
+            },
+            {
+              "name": "minSizes",
+              "type": "number[]",
+              "required": true,
+              "description": "子区域最小尺寸约束。"
+            },
+            {
+              "name": "cascade",
+              "type": "boolean",
+              "required": true,
+              "description": "拖动时是否允许相邻区域受约束后继续向远端传递挤压。"
+            },
+            {
+              "name": "children",
+              "type": "LayoutNode[]",
+              "required": true,
+              "description": "嵌套分隔区域或具名内容区域。"
+            },
+            {
+              "name": "labels",
+              "type": "string[]",
+              "required": true,
+              "description": "用于无障碍名称和分隔区域标识的子区域标签。"
+            }
+          ],
+          "descriptionMarkdown": "工作区由 `WORKBENCH_LAYOUT_TREE` 声明为嵌套分隔树。每个分隔节点持有方向、初始比例、最小尺寸、级联行为、标签和子区域；比例按分隔节点 ID 保存到浏览器 localStorage，未知旧键会被忽略。"
         },
         {
-          "name": "axis",
-          "type": "horizontal | vertical",
-          "required": true,
-          "description": "分隔方向。"
-        },
-        {
-          "name": "sizes",
-          "type": "number[]",
-          "required": true,
-          "description": "子区域的初始比例。"
-        },
-        {
-          "name": "minSizes",
-          "type": "number[]",
-          "required": true,
-          "description": "子区域最小尺寸约束。"
-        },
-        {
-          "name": "cascade",
-          "type": "boolean",
-          "required": true,
-          "description": "拖动时是否允许相邻区域受约束后继续向远端传递挤压。"
-        },
-        {
-          "name": "children",
-          "type": "LayoutNode[]",
-          "required": true,
-          "description": "嵌套分隔区域或具名内容区域。"
-        },
-        {
-          "name": "labels",
-          "type": "string[]",
-          "required": true,
-          "description": "用于无障碍名称和分隔区域标识的子区域标签。"
+          "id": "saved-workbench-split-layout",
+          "title": "工作台已保存分隔比例",
+          "subtitle": "PersistedLayoutState",
+          "descriptionMarkdown": "浏览器 localStorage 中保存的工作台各分隔节点尺寸比例。键为布局节点稳定 ID，值为该节点子区域的比例数组；窗口重新打开时恢复。",
+          "fields": [
+            {
+              "name": "splits",
+              "type": "Record<string, number[]>",
+              "required": true,
+              "description": "以布局节点 ID 索引的子区域尺寸比例。"
+            }
+          ]
         }
       ],
-      "descriptionMarkdown": "工作区由 `WORKBENCH_LAYOUT_TREE` 声明为嵌套分隔树。每个分隔节点持有方向、初始比例、最小尺寸、级联行为、标签和子区域；比例按分隔节点 ID 保存到浏览器 localStorage，未知旧键会被忽略。"
-    },
-    {
-      "id": "workspace-focus-state",
-      "title": "工作区焦点",
-      "subtitle": "WorkspaceFocus",
-      "fields": [
+      "features": [
         {
-          "name": "envName",
-          "type": "string",
-          "required": true,
-          "description": "当前选中的 Environment 名称。"
+          "id": "multi-column-workbench",
+          "title": "多栏工作台结构",
+          "sections": [
+            {
+              "title": "区域树",
+              "contentMarkdown": "布局树声明项目/Environment、Domain 内容、Interface/源码树、详情/源码阅读器的嵌套关系。项目选择、刷新和警告组成的工具栏位于源码树栏顶部，与“源码文件”标题及树内容共用同一布局区域。项目说明按钮位于项目图区域顶部，overlay 打开时同一按钮切换为关闭。"
+            },
+            {
+              "title": "内容边界",
+              "contentMarkdown": "区域树将文档阅读、Domain 多边形外框、Interface 列表和源码浏览器组合成可调整的工作台；每个区域由稳定 ID 标识，以便布局比例恢复。WorkspaceLayout 从 ProjectExplorer 获取项目快照与目录状态，并把当前导航索引交给 WorkspaceContext；项目读取和焦点解析不由布局树承担。"
+            },
+            {
+              "title": "布局配置",
+              "contentMarkdown": "初始比例、分隔轴、子区域、名称和最小尺寸约束集中声明在 `WORKBENCH_LAYOUT_TREE`，工作台按此树生成内容区域。共享 UI 层负责通用分栏渲染和拖动行为。"
+            },
+            {
+              "title": "项目定位与工作流指南",
+              "contentMarkdown": "项目定位入口是固定位置的“项目说明”按钮。打开时同一按钮切换为“关闭”，并由工作台根层按定位锚点坐标浮在 overlay 之上；按钮尺寸、位置不变且可点击。项目定位内容在按钮下方。overlay 覆盖展示数据与 Domain 内容两列，左下为工作流列表，右侧为指南说明。左右及左侧上下分隔复用 0.21 的 ResizableSplit，支持指针拖动与键盘调整；各内容面板无额外卡片边框。"
+            }
+          ]
         },
         {
-          "name": "domain",
-          "type": "string",
-          "required": false,
-          "description": "当前选中的 Domain 名称。"
+          "id": "cascading-resize-dividers",
+          "title": "级联拖动分隔条",
+          "sections": [
+            {
+              "title": "尺寸约束",
+              "contentMarkdown": "每根分隔条按所在布局节点的轴向和子区域最小尺寸计算可拖动范围，拖动后仍保持区域总尺寸不变。"
+            },
+            {
+              "title": "级联挤压",
+              "contentMarkdown": "分隔节点可启用级联挤压：先调整相邻区域；相邻区域达到最小尺寸后，继续从更远的相邻区域传递尺寸变化。各节点独立配置该行为。"
+            },
+            {
+              "title": "交互反馈",
+              "contentMarkdown": "分隔条 hover 和拖动状态使用对应视觉反馈；内容区域紧贴分隔线，不留下额外间距。"
+            }
+          ]
         },
         {
-          "name": "interface",
-          "type": "string",
-          "required": false,
-          "description": "当前选中的 Interface 稳定 ID。"
+          "id": "workbench-toolbar-diagnostics",
+          "title": "文档结构检查窗口",
+          "sections": [
+            {
+              "title": "工具栏入口",
+              "contentMarkdown": "右上项目工具栏在同一行左侧显示项目选择器；右侧按“版本选择”“文档结构”“项目测试”“比较模式”的顺序显示控件。项目选择器左对齐，操作控件组右对齐；所有控件的现有功能、状态与交互保持不变。文档结构按钮显示当前文档错误与结构警告数量，点击后打开可调整大小的浮动窗口。该入口只汇总文档结构诊断，不把项目列表失败、源码阅读失败或项目测试结果混入其中。"
+            },
+            {
+              "title": "文档测试与诊断",
+              "contentMarkdown": "浮动窗口按稳定检查类型组织 Superwork 文档及关系检查，逐类说明检查内容、触发原因与影响，并显示当前项目的错误或警告。检查类型覆盖项目目录与 Environment、Domain 源码归属、Interface 定义与项目图绑定、Domain/Environment 关系、测试目录引用和文档字段/Interface 契约。每类检查显示通过或失败，诊断保留原有错误/警告级别和可定位上下文。"
+            },
+            {
+              "title": "项目切换",
+              "contentMarkdown": "ProjectDockBar 根据项目的 folders 显示一级文件夹，根项目直接显示。展开或收起文件夹不会切换项目，选择项目后由 WorkspaceLayout 加载快照并更新 URL。当前项目的上级文件夹在打开时展开。项目目录增删或改名会自动刷新清单，读取失败时显示错误并重试。"
+            }
+          ]
+        },
+        {
+          "id": "roadmap-window",
+          "title": "项目任务与当前 Plan 布局",
+          "sections": [
+            {
+              "title": "工作台入口",
+              "contentMarkdown": "DocumentWorkbench 在右侧工作区顶部显示项目工具栏。主页右侧主体由文档阅读器独占，不再显示项目里程碑状态筛选或里程碑卡片。完整里程碑与任务目录由固定位置的“项目说明”浮层提供，保持既有多栏工作台架构和任务阅读器路由。"
+            },
+            {
+              "title": "项目任务与当前 Plan",
+              "contentMarkdown": "里程碑区按当前、计划、暂停、完成四种状态筛选，四项在同一行展示。展开卡片查看说明和所属任务。项目可有多个当前里程碑；进行中的任务必须关联当前里程碑。暂停里程碑时，关联的进行中任务在同一批更新中退回计划，保留任务详情和验收证据。点击任务后，共享阅读器展示任务上下文、验收证据与关联。"
+            },
+            {
+              "title": "项目测试入口",
+              "contentMarkdown": "右上项目工具栏的“项目测试”按钮打开 ProjectValidation 测试浮窗。按钮后只显示通过数、失败数、未测数，按此顺序以斜杠分隔，分隔符使用中性色，三个数字分别使用绿色、红色、黄色，不显示状态名称。测试结果读取中时显示省略号。浮窗仅呈现具体项目的 Interface、Domain、Environment、Project 测试运行状态和证据，不呈现 Superwork 文档结构诊断。"
+            }
+          ]
+        },
+        {
+          "id": "workbench-typography-scale",
+          "title": "统一工作台字号层级",
+          "sections": [
+            {
+              "title": "字号角色",
+              "contentMarkdown": "Backend 界面文本统一使用全局五档字号变量：20px 用于主标题，16px 用于区块标题，14px 用于正文，12px 用于辅助信息，10px 用于紧凑信息。项目里程、Plan、关系图、Environment/Domain 文档、测试窗口、工具栏和源码阅读器按内容角色选择，不为单个控件临时创建字号。"
+            },
+            {
+              "title": "图标与图表",
+              "contentMarkdown": "关闭符号、箭头和下拉符号使用独立图标尺寸变量，不计入文本层级。图表标签的文字样式使用紧凑字号；布局测量使用与全局紧凑字号相同的数值，确保文字换行和节点尺寸匹配。"
+            }
+          ]
         }
       ],
-      "descriptionMarkdown": "此焦点对象只负责项目内的 Environment、Domain 与 Interface 导航，并按项目保存到浏览器 localStorage。Feature 选择、源码文件/行号和阅读器模式由 DocumentWorkbench 分别通过 URL 参数及组件状态管理。"
+      "functions": [],
+      "intro": "组合工作台分栏、阅读器、诊断、任务和版本面板。"
     },
     {
-      "id": "saved-workbench-split-layout",
-      "title": "工作台已保存分隔比例",
-      "subtitle": "PersistedLayoutState",
-      "descriptionMarkdown": "浏览器 localStorage 中保存的工作台各分隔节点尺寸比例。键为布局节点稳定 ID，值为该节点子区域的比例数组；窗口重新打开时恢复。",
-      "fields": [
+      "id": "focus-navigation",
+      "title": "FocusNavigation",
+      "sourceDirectory": "Frontend/src/WorkspaceLayout/FocusNavigation",
+      "data": [
         {
-          "name": "splits",
-          "type": "Record<string, number[]>",
-          "required": true,
-          "description": "以布局节点 ID 索引的子区域尺寸比例。"
+          "id": "workspace-focus-state",
+          "title": "工作区焦点",
+          "subtitle": "WorkspaceFocus",
+          "fields": [
+            {
+              "name": "envName",
+              "type": "string",
+              "required": true,
+              "description": "当前选中的 Environment 名称。"
+            },
+            {
+              "name": "domain",
+              "type": "string",
+              "required": false,
+              "description": "当前选中的 Domain 名称。"
+            },
+            {
+              "name": "interface",
+              "type": "string",
+              "required": false,
+              "description": "当前选中的 Interface 稳定 ID。"
+            }
+          ],
+          "descriptionMarkdown": "此焦点对象只负责项目内的 Environment、Domain 与 Interface 导航，并按项目保存到浏览器 localStorage。Feature 选择、源码文件/行号和阅读器模式由 DocumentWorkbench 分别通过 URL 参数及组件状态管理。"
         }
-      ]
-    }
-  ],
-  "features": [
-    {
-      "id": "multi-column-workbench",
-      "title": "多栏工作台结构",
-      "sections": [
+      ],
+      "features": [
         {
-          "title": "区域树",
-          "contentMarkdown": "布局树声明项目/Environment、Domain 内容、Interface/源码树、详情/源码阅读器的嵌套关系。项目选择、刷新和警告组成的工具栏位于源码树栏顶部，与“源码文件”标题及树内容共用同一布局区域。项目说明按钮位于项目图区域顶部，overlay 打开时同一按钮切换为关闭。"
+          "id": "workspace-focus-navigation",
+          "title": "焦点 URL 导航",
+          "sections": [
+            {
+              "title": "导航状态",
+              "contentMarkdown": "只管理 Environment、Domain 和 Interface 的文档焦点，包括 URL 编码、浏览器恢复、按项目持久化与目标有效性校验。项目目录、项目快照、加载状态和 SSE 由 ProjectData 管理。"
+            },
+            {
+              "title": "焦点解析",
+              "contentMarkdown": "根据当前项目标识与完整 Environment/Domain/Interface 导航索引恢复焦点；切换项目或父级时清除无效的下级焦点，并将不存在的目标回退到有效层级。"
+            },
+            {
+              "title": "浏览器历史",
+              "contentMarkdown": "选择文档位置时更新 URL，并将最近有效的焦点按项目写入本地存储；首次进入时优先恢复 URL 焦点，再恢复项目保存值。"
+            },
+            {
+              "title": "任务阅读焦点",
+              "contentMarkdown": "任务与 Feature、Interface、Data 和源码共用右下阅读器的选择焦点。选任务时切换到详情，显示任务标题、上下文及关联。选择项目文档、源码或切换版本时清除任务焦点。任务焦点不改变当前 Environment 与 Domain 的浏览位置。"
+            }
+          ]
         },
         {
-          "title": "内容边界",
-          "contentMarkdown": "区域树将文档阅读、Domain 多边形外框、Interface 列表和源码浏览器组合成可调整的工作台；每个区域由稳定 ID 标识，以便布局比例恢复。WorkspaceLayout 从 ProjectExplorer 获取项目快照与目录状态，并把当前导航索引交给 WorkspaceContext；项目读取和焦点解析不由布局树承担。"
-        },
-        {
-          "title": "布局配置",
-          "contentMarkdown": "初始比例、分隔轴、子区域、名称和最小尺寸约束集中声明在 `WORKBENCH_LAYOUT_TREE`，工作台按此树生成内容区域。共享 UI 层负责通用分栏渲染和拖动行为。"
-        },
-        {
-          "title": "项目定位与工作流指南",
-          "contentMarkdown": "项目定位入口是固定位置的“项目说明”按钮。打开时同一按钮切换为“关闭”，并由工作台根层按定位锚点坐标浮在 overlay 之上；按钮尺寸、位置不变且可点击。项目定位内容在按钮下方。overlay 覆盖展示数据与 Domain 内容两列，左下为工作流列表，右侧为指南说明。左右及左侧上下分隔复用 0.21 的 ResizableSplit，支持指针拖动与键盘调整；各内容面板无额外卡片边框。"
+          "id": "project-focus-persistence",
+          "title": "项目焦点持久化",
+          "sections": [
+            {
+              "title": "按项目保存",
+              "contentMarkdown": "将每个项目最近有效的 Environment、Domain 与 Interface 焦点保存在浏览器本地存储，项目切换时互不覆盖。"
+            },
+            {
+              "title": "快照重校验",
+              "contentMarkdown": "WorkspaceLayout 收到 ProjectData 提供的新快照后，将当前焦点对照新的 Environment/Domain/Interface 索引重新校验；目标仍存在则保留，不存在则回退到有效层级。"
+            },
+            {
+              "title": "状态边界",
+              "contentMarkdown": "本 Feature 只保存与校验文档导航焦点，不读取项目文档、不订阅项目事件，也不持有项目加载状态。"
+            }
+          ]
         }
-      ]
-    },
-    {
-      "id": "electron-desktop-shell",
-      "title": "Electron 桌面入口",
-      "sections": [
+      ],
+      "functions": [
         {
-          "title": "启动方式",
-          "contentMarkdown": "`desktop:dev` 检查 Linux 图形桌面与依赖，复用或启动 Next.js UI，再启动 Electron 窗口。UI 与 Electron 运行在本机；项目数据由 Backend 的 Node.js API 提供。"
-        },
-        {
-          "title": "生命周期",
-          "contentMarkdown": "桌面启动器只记录并停止自己启动的 UI/Electron 进程；复用已有 UI 服务时不会关闭它。Electron 限制窗口导航到同源本地 UI，禁用新窗口和 webview，并在 UI 页面加载失败时有限重试。"
-        },
-        {
-          "title": "当前身份残留",
-          "contentMarkdown": "桌面入口和安装器使用 B01 Superwork 的名称与图标；开发 URL 可通过 `SUPERWORK_UI_URL` 指定，默认项目目录可通过 `SUPERWORK_PROJECT` 指定。"
-        }
-      ]
-    },
-    {
-      "id": "cascading-resize-dividers",
-      "title": "级联拖动分隔条",
-      "sections": [
-        {
-          "title": "尺寸约束",
-          "contentMarkdown": "每根分隔条按所在布局节点的轴向和子区域最小尺寸计算可拖动范围，拖动后仍保持区域总尺寸不变。"
-        },
-        {
-          "title": "级联挤压",
-          "contentMarkdown": "分隔节点可启用级联挤压：先调整相邻区域；相邻区域达到最小尺寸后，继续从更远的相邻区域传递尺寸变化。各节点独立配置该行为。"
-        },
-        {
-          "title": "交互反馈",
-          "contentMarkdown": "分隔条 hover 和拖动状态使用对应视觉反馈；内容区域紧贴分隔线，不留下额外间距。"
-        }
-      ]
-    },
-    {
-      "id": "workbench-toolbar-diagnostics",
-      "title": "文档结构检查窗口",
-      "sections": [
-        {
-          "title": "工具栏入口",
-          "contentMarkdown": "右上项目工具栏在同一行左侧显示项目选择器；右侧按“版本选择”“文档结构”“项目测试”“比较模式”的顺序显示控件。项目选择器左对齐，操作控件组右对齐；所有控件的现有功能、状态与交互保持不变。文档结构按钮显示当前文档错误与结构警告数量，点击后打开可调整大小的浮动窗口。该入口只汇总文档结构诊断，不把项目列表失败、源码阅读失败或项目测试结果混入其中。"
-        },
-        {
-          "title": "文档测试与诊断",
-          "contentMarkdown": "浮动窗口按稳定检查类型组织 Superwork 文档及关系检查，逐类说明检查内容、触发原因与影响，并显示当前项目的错误或警告。检查类型覆盖项目目录与 Environment、Domain 源码归属、Interface 定义与项目图绑定、Domain/Environment 关系、测试目录引用和文档字段/Interface 契约。每类检查显示通过或失败，诊断保留原有错误/警告级别和可定位上下文。"
-        },
-        {
-          "title": "项目切换",
-          "contentMarkdown": "ProjectDockBar 根据项目的 folders 显示一级文件夹，根项目直接显示。展开或收起文件夹不会切换项目，选择项目后由 WorkspaceLayout 加载快照并更新 URL。当前项目的上级文件夹在打开时展开。项目目录增删或改名会自动刷新清单，读取失败时显示错误并重试。"
-        }
-      ]
-    },
-    {
-      "id": "workspace-focus-navigation",
-      "title": "焦点 URL 导航",
-      "sections": [
-        {
-          "title": "导航状态",
-          "contentMarkdown": "只管理 Environment、Domain 和 Interface 的文档焦点，包括 URL 编码、浏览器恢复、按项目持久化与目标有效性校验。项目目录、项目快照、加载状态和 SSE 由 ProjectData 管理。"
-        },
-        {
+          "id": "focus-resolution",
           "title": "焦点解析",
-          "contentMarkdown": "根据当前项目标识与完整 Environment/Domain/Interface 导航索引恢复焦点；切换项目或父级时清除无效的下级焦点，并将不存在的目标回退到有效层级。"
-        },
-        {
-          "title": "浏览器历史",
-          "contentMarkdown": "选择文档位置时更新 URL，并将最近有效的焦点按项目写入本地存储；首次进入时优先恢复 URL 焦点，再恢复项目保存值。"
-        },
-        {
-          "title": "任务阅读焦点",
-          "contentMarkdown": "任务与 Feature、Interface、Data 和源码共用右下阅读器的选择焦点。选任务时切换到详情，显示任务标题、上下文及关联。选择项目文档、源码或切换版本时清除任务焦点。任务焦点不改变当前 Environment 与 Domain 的浏览位置。"
+          "subtitle": "resolveDocumentNavigation",
+          "descriptionMarkdown": "## 描述\n从焦点解析当前导航",
+          "operations": [
+            {
+              "name": "resolveDocumentNavigation",
+              "input": "environments, focus",
+              "output": "DocumentNavigation",
+              "description": "从焦点解析当前导航",
+              "inputExample": "[], null",
+              "outputExample": "{activeName:\"\"}"
+            }
+          ]
         }
-      ]
+      ],
+      "intro": "解析焦点链接并恢复每个项目上次选择的文档。"
     },
     {
-      "id": "project-focus-persistence",
-      "title": "项目焦点持久化",
-      "sections": [
+      "id": "desktop-shell",
+      "title": "DesktopShell",
+      "sourceDirectory": "Frontend/src/WorkspaceLayout/DesktopShell",
+      "data": [],
+      "features": [
         {
-          "title": "按项目保存",
-          "contentMarkdown": "将每个项目最近有效的 Environment、Domain 与 Interface 焦点保存在浏览器本地存储，项目切换时互不覆盖。"
-        },
-        {
-          "title": "快照重校验",
-          "contentMarkdown": "WorkspaceLayout 收到 ProjectData 提供的新快照后，将当前焦点对照新的 Environment/Domain/Interface 索引重新校验；目标仍存在则保留，不存在则回退到有效层级。"
-        },
-        {
-          "title": "状态边界",
-          "contentMarkdown": "本 Feature 只保存与校验文档导航焦点，不读取项目文档、不订阅项目事件，也不持有项目加载状态。"
+          "id": "electron-desktop-shell",
+          "title": "Electron 桌面入口",
+          "sections": [
+            {
+              "title": "启动方式",
+              "contentMarkdown": "`desktop:dev` 检查 Linux 图形桌面与依赖，复用或启动 Next.js UI，再启动 Electron 窗口。UI 与 Electron 运行在本机；项目数据由 Backend 的 Node.js API 提供。"
+            },
+            {
+              "title": "生命周期",
+              "contentMarkdown": "桌面启动器只记录并停止自己启动的 UI/Electron 进程；复用已有 UI 服务时不会关闭它。Electron 限制窗口导航到同源本地 UI，禁用新窗口和 webview，并在 UI 页面加载失败时有限重试。"
+            },
+            {
+              "title": "当前身份残留",
+              "contentMarkdown": "桌面入口和安装器使用 B01 Superwork 的名称与图标；开发 URL 可通过 `SUPERWORK_UI_URL` 指定，默认项目目录可通过 `SUPERWORK_PROJECT` 指定。"
+            }
+          ]
         }
-      ]
-    },
-    {
-      "id": "roadmap-window",
-      "title": "项目任务与当前 Plan 布局",
-      "sections": [
-        {
-          "title": "工作台入口",
-          "contentMarkdown": "DocumentWorkbench 在右侧工作区顶部显示项目工具栏。主页右侧主体由文档阅读器独占，不再显示项目里程碑状态筛选或里程碑卡片。完整里程碑与任务目录由固定位置的“项目说明”浮层提供，保持既有多栏工作台架构和任务阅读器路由。"
-        },
-        {
-          "title": "项目任务与当前 Plan",
-          "contentMarkdown": "里程碑区按当前、计划、暂停、完成四种状态筛选，四项在同一行展示。展开卡片查看说明和所属任务。项目可有多个当前里程碑；进行中的任务必须关联当前里程碑。暂停里程碑时，关联的进行中任务在同一批更新中退回计划，保留任务详情和验收证据。点击任务后，共享阅读器展示任务上下文、验收证据与关联。"
-        },
-        {
-          "title": "项目测试入口",
-          "contentMarkdown": "右上项目工具栏的“项目测试”按钮打开 ProjectValidation 测试浮窗。按钮后只显示通过数、失败数、未测数，按此顺序以斜杠分隔，分隔符使用中性色，三个数字分别使用绿色、红色、黄色，不显示状态名称。测试结果读取中时显示省略号。浮窗仅呈现具体项目的 Interface、Domain、Environment、Project 测试运行状态和证据，不呈现 Superwork 文档结构诊断。"
-        }
-      ]
-    },
-    {
-      "id": "workbench-typography-scale",
-      "title": "统一工作台字号层级",
-      "sections": [
-        {
-          "title": "字号角色",
-          "contentMarkdown": "Backend 界面文本统一使用全局五档字号变量：20px 用于主标题，16px 用于区块标题，14px 用于正文，12px 用于辅助信息，10px 用于紧凑信息。项目里程、Plan、关系图、Environment/Domain 文档、测试窗口、工具栏和源码阅读器按内容角色选择，不为单个控件临时创建字号。"
-        },
-        {
-          "title": "图标与图表",
-          "contentMarkdown": "关闭符号、箭头和下拉符号使用独立图标尺寸变量，不计入文本层级。图表标签的文字样式使用紧凑字号；布局测量使用与全局紧凑字号相同的数值，确保文字换行和节点尺寸匹配。"
-        }
-      ]
+      ],
+      "functions": [],
+      "intro": "启动 Electron 桌面窗口并管理本地服务。"
     }
-  ],
-  "interfaces": []
+  ]
 }

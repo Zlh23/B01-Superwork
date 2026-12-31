@@ -2,19 +2,191 @@
   "schemaVersion": 1,
   "id": "test",
   "testCatalog": {
+    "components": [
+      {
+        "id": "test-relationship-graphs-component-scope",
+        "title": "Component 范围测试归属",
+        "targets": [
+          {
+            "kind": "component",
+            "id": "relationship-graphs"
+          }
+        ],
+        "owner": {
+          "kind": "component",
+          "domainId": "project-explorer",
+          "id": "relationship-graphs"
+        },
+        "verification": "按 Component 运行测试范围选择用例。",
+        "expectedOutput": "范围包含该 Component 及它声明的 Function。",
+        "files": [
+          "Test/features/componentTestScope.test.mjs"
+        ],
+        "command": [
+          "node",
+          "--import",
+          "tsx/esm",
+          "--test"
+        ],
+        "workingDirectory": "Frontend",
+        "judge": "exit-code"
+      },
+      {
+        "id": "test-component-source-diagnostics",
+        "title": "Component 源码归属与 Function 诊断",
+        "targets": [
+          {
+            "kind": "component",
+            "id": "project-storage"
+          }
+        ],
+        "owner": {
+          "kind": "component",
+          "domainId": "project-data",
+          "id": "project-storage"
+        },
+        "verification": "验证源码唯一归属、源码清单完整性和 Function 依赖诊断。",
+        "expectedOutput": "所有 Component 声明且拥有源码，源码无重复归属，项目诊断无错误或警告。",
+        "files": [
+          "Test/features/componentFunctionDiagnostics.test.mjs"
+        ],
+        "command": [
+          "node",
+          "--import",
+          "tsx/esm",
+          "--test"
+        ],
+        "workingDirectory": "Frontend",
+        "judge": "exit-code"
+      },
+      {
+        "id": "test-task-component-selection",
+        "title": "Roadmap 任务按 Component 选择测试",
+        "targets": [
+          {
+            "kind": "component",
+            "id": "project-storage"
+          }
+        ],
+        "owner": {
+          "kind": "component",
+          "domainId": "project-data",
+          "id": "project-storage"
+        },
+        "verification": "通过严格任务测试范围选择器，验证 Component 目标只选择其本身、所属 Feature 与所提供 Function 的测试。",
+        "expectedOutput": "目标 Component 的三类所有者测试被选中，同 Domain 兄弟 Component 的测试被排除；无效 Component 被拒绝。",
+        "files": [
+          "Test/features/projectTestExecutor.test.mjs"
+        ],
+        "command": [
+          "node",
+          "--import",
+          "tsx/esm",
+          "--test",
+          "--test-name-pattern",
+          "task component scope selects only tests owned by that component and its records"
+        ],
+        "workingDirectory": "Frontend",
+        "judge": "exit-code"
+      },
+      {
+        "id": "test-roadmap-component-references",
+        "title": "Roadmap Component 测试与文档引用",
+        "targets": [
+          {
+            "kind": "component",
+            "id": "version-planning"
+          }
+        ],
+        "owner": {
+          "kind": "component",
+          "domainId": "project-data",
+          "id": "version-planning"
+        },
+        "verification": "使用 B01 专用项目 fixture 验证任务测试范围与 relatedDocuments 可定位有效 Component。",
+        "expectedOutput": "有效 Component 目标和文档引用成功持久化；无效引用不会通过结构校验。",
+        "files": [
+          "Test/features/projectRoadmap.test.mjs"
+        ],
+        "command": [
+          "node",
+          "--import",
+          "tsx/esm",
+          "--test",
+          "--test-name-pattern",
+          "B01 Roadmap task and related-document references accept a valid Component"
+        ],
+        "workingDirectory": "Frontend",
+        "judge": "exit-code"
+      }
+    ],
+    "functions": [
+      {
+        "id": "test-project-execution-scheduler",
+        "title": "项目测试资源标签与共享并发调度",
+        "targets": [
+          {
+            "kind": "function",
+            "id": "project-validation-test-runs"
+          }
+        ],
+        "owner": {
+          "kind": "function",
+          "domainId": "project-validation",
+          "componentId": "project-validation-component",
+          "id": "project-validation-test-runs"
+        },
+        "verification": "通过项目测试执行器 fixture 验证 resourceTags 互斥、非队首阻塞调度、跨运行共享上限、旧项目串行默认、取消与失败/超时后的标签释放。",
+        "expectedOutput": "共享资源标签的调用不重叠；不冲突调用可越过阻塞项；项目范围并发上限跨运行生效；旧项目保持串行；取消、失败与超时均释放运行和资源。",
+        "files": [
+          "Test/features/projectTestExecutor.test.mjs"
+        ],
+        "command": [
+          "node",
+          "--import",
+          "tsx/esm",
+          "--test",
+          "--test-name-pattern",
+          "parallel invocation scheduler respects resource tags and report order|active test run cancellation stops its child and releases its slot|timed out and failed invocations release resource tags|legacy project test runs remain serial|queued test run cancellation writes an untested report"
+        ],
+        "workingDirectory": "Frontend",
+        "judge": "exit-code"
+      },
+      {
+        "id": "test-project-test-execution-contract",
+        "title": "测试执行设置与资源标签契约",
+        "owner": {
+          "kind": "function",
+          "domainId": "project-validation",
+          "componentId": "project-validation-component",
+          "id": "project-validation-test-runs"
+        },
+        "targets": [
+          {
+            "kind": "function",
+            "id": "project-validation-test-runs"
+          }
+        ],
+        "verification": "验证旧项目串行默认、新设置边界、资源标签格式，以及项目设置和 Test 目录的修订号保护写入。",
+        "expectedOutput": "旧项目读取为 maxParallelTests=1 和 900000 毫秒；有效设置与标签通过；非法设置、重复标签和过期文档修订被拒绝；测试目录变更可读回。",
+        "files": [
+          "Test/projectTestExecutionContract.test.mjs"
+        ],
+        "command": [
+          "node",
+          "--import",
+          "tsx/esm",
+          "--test"
+        ],
+        "workingDirectory": "Backend",
+        "judge": "exit-code"
+      }
+    ],
     "features": [
       {
         "id": "test-interface-project-data-external-services",
         "title": "项目文档结构与契约回归",
         "targets": [
-          {
-            "kind": "interface",
-            "id": "github-history-access"
-          },
-          {
-            "kind": "interface",
-            "id": "optional-embedding-http-api"
-          },
           {
             "kind": "domain",
             "id": "project-validation"
@@ -64,12 +236,8 @@
         "title": "外部运行时提供方",
         "targets": [
           {
-            "kind": "interface",
-            "id": "github-history-access"
-          },
-          {
-            "kind": "interface",
-            "id": "optional-embedding-http-api"
+            "kind": "domain",
+            "id": "project-data"
           }
         ],
         "owner": {
@@ -90,7 +258,8 @@
           "tsx/esm",
           "--import",
           "./Test/support/css-module-loader.mjs",
-          "--test"
+          "--test",
+          "--test-concurrency=1"
         ],
         "workingDirectory": "Frontend",
         "judge": "exit-code"
@@ -100,7 +269,7 @@
         "title": "本地工作区从 Test Snake 描述文件和源码生成页面数据",
         "targets": [
           {
-            "kind": "interface",
+            "kind": "function",
             "id": "project-data-runtime-services"
           }
         ],
@@ -130,7 +299,7 @@
         "title": "缺少 Domain JSON 时明确拒绝返回部分数据",
         "targets": [
           {
-            "kind": "interface",
+            "kind": "function",
             "id": "project-data-runtime-services"
           }
         ],
@@ -160,7 +329,7 @@
         "title": "Domain 内不同实体类型的 ID 重复时拒绝加载",
         "targets": [
           {
-            "kind": "interface",
+            "kind": "function",
             "id": "project-data-runtime-services"
           }
         ],
@@ -190,7 +359,7 @@
         "title": "源码路径越界或指向根目录外的符号链接时拒绝读取",
         "targets": [
           {
-            "kind": "interface",
+            "kind": "function",
             "id": "project-data-runtime-services"
           }
         ],
@@ -220,7 +389,7 @@
         "title": "项目原生测试目录和同目录测试文件不触发结构警告",
         "targets": [
           {
-            "kind": "interface",
+            "kind": "function",
             "id": "project-data-runtime-services"
           }
         ],
@@ -271,7 +440,8 @@
           "node",
           "--import",
           "tsx/esm",
-          "--test"
+          "--test",
+          "--test-concurrency=1"
         ],
         "workingDirectory": "Frontend",
         "judge": "exit-code"
@@ -290,7 +460,7 @@
           "domainId": "project-explorer",
           "id": "domain-project-explorer"
         },
-        "verification": "检查项目图与 Environment 图的当前 A04 适配链；断言本地 Domain/未连接 Interface、外部 peer 与一对多目标按真实文档关系映射，项目图只派生 Environment 节点与 Node-to-Node 关系。自动化证据：`Frontend/Test/features/projectGraphLayout.test.mjs`、`Frontend/Test/features/environmentGraph021Adapter.test.mjs`，以及文档和阅读器检查。几何、路线和点击效果由现用 A04 组件的集成前端验收，不再将废弃的 B01 ELK 渲染器测试当作证据。",
+        "verification": "检查项目图与 Environment 图的当前 A04 适配链；断言本地 Domain/未连接 Interface、外部 peer 与一对多目标按真实文档关系映射，项目图只派生 Environment 节点与 Node-to-Node 关系。另验证布局画布拒绝缺少 Port 坐标或 Node 边界的快照。自动化证据：`Frontend/Test/features/projectGraphLayout.test.mjs`、`Frontend/Test/features/freePortLayoutGeometry.test.mjs`、`Frontend/Test/features/environmentGraph021Adapter.test.mjs`，以及文档和阅读器检查。几何、路线和点击效果由现用 A04 组件的集成前端验收，不再将废弃的 B01 ELK 渲染器测试当作证据。",
         "expectedOutput": "当前 B01 生产入口使用 A04 FreePortGraphCanvas 与持久化布局快照；Domain/Port、peer、fan-out 和项目图派生数据正确。Feature 保留红/黄小状态点；Domain 与 Environment 标签收到所属 Feature 测试汇总并显示带数字的状态徽标。",
         "files": [
           "Test/features/documents/aspect-features.test.mjs",
@@ -298,6 +468,7 @@
           "Test/features/documents/readerRendering.test.mjs",
           "Test/features/layout/entity-focus-opacity.test.mjs",
           "Test/features/projectGraphLayout.test.mjs",
+          "Test/features/freePortLayoutGeometry.test.mjs",
           "Test/features/environmentGraph021Adapter.test.mjs"
         ],
         "command": [
@@ -623,308 +794,23 @@
         "workingDirectory": "Frontend",
         "judge": "exit-code",
         "prototype": true
-      }
-    ],
-    "interfaces": [
-      {
-        "id": "test-interface-project-list-selection",
-        "title": "项目列表 HTTP 与选择组件",
-        "targets": [
-          {
-            "kind": "interface",
-            "id": "frontend-backend-http-api"
-          },
-          {
-            "kind": "interface",
-            "id": "project-explorer-component-api"
-          }
-        ],
-        "owner": {
-          "kind": "interface",
-          "domainId": "project-data",
-          "id": "frontend-backend-http-api"
-        },
-        "verification": "在 Frontend/Test/features/context/projectDockBar.test.mjs 验证项目选择器的加载、错误展示和两层选择。在 Frontend/Test/features/documentWriteService.test.mjs 验证两层发现、同名项目、路径安全、项目边界与目录监听。",
-        "expectedOutput": "展开或收起文件夹时保持当前项目，选择叶节点后使用它的项目键。根项目可直接选择，目录变更能刷新。",
-        "files": [
-          "Test/features/context/projectDockBar.test.mjs"
-        ],
-        "command": [
-          "node",
-          "--import",
-          "tsx/esm",
-          "--import",
-          "./Test/support/css-module-loader.mjs",
-          "--test"
-        ],
-        "workingDirectory": "Frontend",
-        "judge": "exit-code"
-      },
-      {
-        "id": "test-interface-project-directory-resolution",
-        "title": "本地项目数据服务",
-        "targets": [
-          {
-            "kind": "interface",
-            "id": "project-data-runtime-services"
-          }
-        ],
-        "owner": {
-          "kind": "interface",
-          "domainId": "project-data",
-          "id": "project-data-runtime-services"
-        },
-        "verification": "检查有效与非法项目目录解析、完整文档快照读取与项目变更事件发布。自动化证据：`Frontend/Test/features/localWorkspaceData.test.mjs`、`Frontend/Test/features/projectEvents.test.mjs`。",
-        "expectedOutput": "只能解析项目根目录中的有效项目；快照结构与文档索引一致；测试运行结果发布为 tests 事件并触发工作台同步。",
-        "files": [
-          "Test/features/projectEvents.test.mjs"
-        ],
-        "command": [
-          "node",
-          "--import",
-          "tsx/esm",
-          "--test"
-        ],
-        "workingDirectory": "Frontend",
-        "judge": "exit-code"
-      },
-      {
-        "id": "test-interface-project-explorer-component-api",
-        "title": "Project Explorer 组件接口",
-        "targets": [
-          {
-            "kind": "interface",
-            "id": "project-explorer-component-api"
-          }
-        ],
-        "owner": {
-          "kind": "interface",
-          "domainId": "project-explorer",
-          "id": "project-explorer-component-api"
-        },
-        "verification": "根据每个操作行的 Props 检查调用方、渲染输出和回调；选择 Environment、Domain、Feature、Interface 或源码时，确认焦点落到对应稳定 ID/路径。自动化证据：`Frontend/Test/features/documents/workbenchDetailReader.test.mjs`、`Frontend/Test/features/documents/readerHooks.test.mjs`、`Frontend/Test/features/documents/sourceTree.test.mjs`、`Frontend/Test/features/context/projectDockBar.test.mjs`。\n\n补充自动化证据：`Frontend/Test/features/documents/feature-focus.test.mjs`、`Frontend/Test/features/documents/featureCardSurface.test.mjs`、`Frontend/Test/features/documents/interfaceContract.test.mjs`。\nUI 测试依赖 @a04/algorithm 的 CSS module；运行命令需加载 Frontend/Test/support/css-module-loader.mjs，hook 仅提供样式映射，不屏蔽测试错误。",
-        "expectedOutput": "所有操作行都有真实组件和调用点；输入 Props、选择行为和回调契约与 Interface 一致；不能凭组件导出或 TypeScript 类型臆造跨 Domain 关系。",
-        "files": [
-          "Test/features/context/projectDockBar.test.mjs",
-          "Test/features/documents/feature-focus.test.mjs",
-          "Test/features/documents/featureCardSurface.test.mjs",
-          "Test/features/documents/interfaceContract.test.mjs",
-          "Test/features/documents/readerHooks.test.mjs",
-          "Test/features/documents/sourceTree.test.mjs",
-          "Test/features/documents/workbenchDetailReader.test.mjs"
-        ],
-        "command": [
-          "node",
-          "--import",
-          "tsx/esm",
-          "--import",
-          "./Test/support/css-module-loader.mjs",
-          "--test"
-        ],
-        "workingDirectory": "Frontend",
-        "judge": "exit-code"
-      },
-      {
-        "id": "test-interface-project-validation-test-runs",
-        "title": "测试控制与查询 MCP",
-        "targets": [
-          {
-            "kind": "interface",
-            "id": "project-validation-test-runs"
-          }
-        ],
-        "owner": {
-          "kind": "interface",
-          "domainId": "project-validation",
-          "id": "project-validation-test-runs"
-        },
-        "verification": "按指定 ID、未完成、全量及目标范围选择测试。核对重复命令、三态判定、复核写回、报告分页和失效处理。",
-        "expectedOutput": "通过项自动存证，返回汇总和异常。有效待复核项保留原 Run ID。复核后更新原报告和计数，过期证据拒绝裁决。",
-        "files": [
-          "Test/features/superworkMcp.test.mjs",
-          "Test/features/testRunReporting.test.mjs",
-          "Test/features/projectTestExecutor.test.mjs"
-        ],
-        "command": [
-          "node",
-          "--import",
-          "tsx/esm",
-          "--test"
-        ],
-        "workingDirectory": "Frontend",
-        "judge": "exit-code"
-      },
-      {
-        "id": "test-interface-superwork-mcp-api",
-        "title": "Superwork 文档 MCP",
-        "targets": [
-          {
-            "kind": "interface",
-            "id": "superwork-mcp-api"
-          },
-          {
-            "kind": "interface",
-            "id": "task-test-status"
-          }
-        ],
-        "owner": {
-          "kind": "interface",
-          "domainId": "project-data",
-          "id": "superwork-mcp-api"
-        },
-        "verification": "验证地图默认精简、按 scope 返回目标索引和按需关系图；检查文档与 Roadmap 补丁原子提交及并发更新；核对 GitHub Tag 快照读取。搜索覆盖中英文精确关键词、语义相似查询、RRF 混排、类型/层级/计划筛选、结果上限、缓存命中与内容变更增量更新、并发请求、Embedding 故障诊断与关键词降级，并断言搜索过程不读取源码正文且不发出 GitHub 请求。自动化证据：`Frontend/Test/features/superworkMcp.test.mjs`、`Frontend/Test/features/projectSearch.test.mjs`、`Frontend/Test/features/documentWriteService.test.mjs`、`Frontend/Test/features/projectRoadmap.test.mjs`。 新增自动化证据：`Frontend/Test/features/mcpGranularity.test.mjs`，覆盖默认索引不携带测试目录、单条测试 ID 读取、单任务省略/分页验收证据、ID 重排后目标修改和失败事务无部分写入。 验证 read_document_relations 的方向、循环和空关系，query_tasks（taskId） 与 readTaskTestTargets 的引用缺口、证据分离和目标统计，query_decision_sources 的版本原文、历史缺口和离线检索。 覆盖工作流目录和局部更新、互斥参数、版本翻页、工作台 oRPC 与隔离副作用。",
-        "expectedOutput": "Interface 所有操作与真实输入输出一致；搜索结果按预期命中并融合排序、过滤正确且输出有界；缓存只重算变化条目；Embedding 不可用时关键词检索仍可用并提供诊断；搜索不读源码正文、不请求 GitHub。文档与 Roadmap 补丁只改变目标字段并在非法输入时明确失败；GitHub 历史计划来自准确 Tag commit。 默认地图和任务响应只包含请求范围；显式读取才返回证据或全量数据；单项读取按稳定 ID 定位；ID 批量修改原子且不会生成悬空引用。",
-        "files": [
-          "Test/features/documentWriteService.test.mjs",
-          "Test/features/projectRoadmap.test.mjs",
-          "Test/features/projectSearch.test.mjs",
-          "Test/features/superworkMcp.test.mjs",
-          "Test/features/mcpGranularity.test.mjs",
-          "Test/features/orpcRoadmap.test.mjs",
-          "Test/features/mcpSideEffects.test.mjs"
-        ],
-        "command": [
-          "node",
-          "--import",
-          "tsx/esm",
-          "--test"
-        ],
-        "workingDirectory": "Frontend",
-        "judge": "exit-code"
-      },
-      {
-        "id": "test-interface-test-window-component",
-        "title": "ProjectValidation 测试浮窗",
-        "targets": [
-          {
-            "kind": "interface",
-            "id": "test-window-component"
-          }
-        ],
-        "owner": {
-          "kind": "interface",
-          "domainId": "project-test-view",
-          "id": "test-window-component"
-        },
-        "verification": "自动渲染测试二级浮窗，核对 Project → Environment → Domain → Interface 的可折叠目录、三态汇总及空运行状态。自动化界面证据：`Frontend/Test/features/testWindow.test.mjs`。",
-        "expectedOutput": "浮窗从 Frontend 读取真实运行报告而不以 Feature 执行记录伪造状态；汇总与单项原始报告一致；完整运行与中断运行可区分；待审查项清晰标识；关闭后返回 Launch Plan。",
-        "files": [
-          "Test/features/testWindow.test.mjs"
-        ],
-        "command": [
-          "node",
-          "--import",
-          "tsx/esm",
-          "--test"
-        ],
-        "workingDirectory": "Frontend",
-        "judge": "exit-code"
-      },
-      {
-        "id": "test-interface-test-report-ingress",
-        "title": "测试报告接收",
-        "targets": [
-          {
-            "kind": "interface",
-            "id": "test-report-ingress"
-          },
-          {
-            "kind": "project",
-            "id": "B01-Superwork"
-          }
-        ],
-        "owner": {
-          "kind": "interface",
-          "domainId": "project-validation",
-          "id": "test-report-ingress"
-        },
-        "verification": "通过 oRPC testRuns.ingest 提交完整报告，核对 HTTP 200、运行 ID、持久化用例和源码指纹。测试使用临时项目目录并清理报告数据。自动化证据为 Frontend/Test/features/testRunReporting.test.mjs。",
-        "expectedOutput": "完整报告被接受并保存；读取出的运行 ID、用例与源码指纹和提交内容一致；测试不留下临时项目或运行记录。",
-        "files": [
-          "Test/features/testRunReporting.test.mjs"
-        ],
-        "command": [
-          "node",
-          "--import",
-          "tsx/esm",
-          "--test"
-        ],
-        "workingDirectory": "Frontend",
-        "judge": "exit-code"
-      },
-      {
-        "id": "test-interface-http-version-document-comparison",
-        "title": "版本文档比较 HTTP",
-        "targets": [
-          {
-            "kind": "interface",
-            "id": "frontend-backend-http-api"
-          }
-        ],
-        "owner": {
-          "kind": "interface",
-          "domainId": "project-data",
-          "id": "frontend-backend-http-api"
-        },
-        "verification": "选择已发布 Tag 读取 Project、Environment 与 Domain 文档；验证历史文档从不可变 Tag commit 读取，旧 Roadmap 状态值不影响比较，Tag 缺失或文档无效时返回清晰错误。该用例验证唯一的 GET /api/project/document-comparison HTTP 契约。自动化证据：`Frontend/Test/features/projectDocumentComparison.test.mjs`。",
-        "expectedOutput": "所选 Tag 的项目文档快照包含正确 Tag、commit、项目索引及 Environment/Domain；历史 Roadmap 状态不同不阻断文档读取；未知 Tag 返回明确错误，不影响当前工作区文档。",
-        "files": [
-          "Test/features/projectDocumentComparison.test.mjs"
-        ],
-        "command": [
-          "node",
-          "--import",
-          "tsx/esm",
-          "--test"
-        ],
-        "workingDirectory": "Frontend",
-        "judge": "exit-code"
-      },
-      {
-        "id": "test-interface-frontend-backend-http-api",
-        "title": "Frontend–Backend HTTP API",
-        "targets": [
-          {
-            "kind": "interface",
-            "id": "frontend-backend-http-api"
-          }
-        ],
-        "owner": {
-          "kind": "interface",
-          "domainId": "project-data",
-          "id": "frontend-backend-http-api"
-        },
-        "verification": "确认 Backend 作为独立进程在 127.0.0.1:9666 健康可用，Frontend 的 /api/projects 响应经 HTTP 代理与 Backend 直连响应一致；静态边界检查每个 Frontend API route 仅代理，不运行时导入 Backend。自动化证据：`Frontend/Test/features/projectUsability.test.mjs`、`Frontend/Test/features/context/context-focus-uncovered.test.mjs`。同一 HTTP 契约还覆盖项目列表、Roadmap/文档比较读取、项目事件、源码读取及测试历史读取；Superwork MCP 文档操作与测试报告接收分别由独立 Interface 测试覆盖。",
-        "expectedOutput": "Backend health 返回 ready；Backend 直连和 Frontend 代理的项目列表一致并包含 B01-Superwork；Frontend API 适配器不导入 Backend 路由实现；全部请求失败/错误结果有明确状态。；项目列表与指定 Tag 文档比较均通过唯一 HTTP Interface 绑定验证。",
-        "files": [
-          "Test/features/projectUsability.test.mjs",
-          "Test/features/context/context-focus-uncovered.test.mjs"
-        ],
-        "command": [
-          "node",
-          "--import",
-          "tsx/esm",
-          "--test"
-        ],
-        "workingDirectory": "Frontend",
-        "judge": "exit-code"
       },
       {
         "id": "test-interface-free-port-graph-canvas-detail",
-        "title": "A04 FreePortGraphCanvas 外部接口详情",
+        "title": "关系图组件详情回归",
         "targets": [
           {
-            "kind": "interface",
-            "id": "free-port-graph-canvas"
+            "kind": "component",
+            "id": "relationship-graphs"
           }
         ],
         "owner": {
-          "kind": "interface",
-          "externalEnvironmentId": "a04-algorithm",
-          "id": "free-port-graph-canvas"
+          "kind": "feature",
+          "domainId": "project-explorer",
+          "id": "relationship-based-graph-layout"
         },
-        "verification": "选择 Environment 图中由 A04 Algorithm 提供的 FreePortGraphCanvas 接口后，阅读器打开其 Interface 契约详情；测试页签按外部 Environment 和接口 ID 显示此测试。",
-        "expectedOutput": "外部接口自身的操作契约和专属测试可在阅读器中查看。",
+        "verification": "核对关系图组件详情阅读、Function 关系定位和测试归属。",
+        "expectedOutput": "关系图组件内定义的 Function 与对应测试能按 Component 归属展示。",
         "files": [
           "Test/features/environmentGraph021Adapter.test.mjs"
         ],

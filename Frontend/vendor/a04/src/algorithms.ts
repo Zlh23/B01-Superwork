@@ -1,1 +1,1 @@
-export * from "./Algorithms";
+export * from "./Algorithms/index.ts";

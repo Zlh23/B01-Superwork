@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import React from "react";
 import { renderToStaticMarkup } from "react-dom/server";
-import { DesignDescription } from "../../../../Frontend/src/ProjectExplorer/components/DesignDescription.tsx";
+import { DesignDescription } from "../../../src/ProjectExplorer/ProjectBrowser/components/DesignDescription.tsx";
 
 const feature = (id, title) => ({ id, title, sections: [{ title: "行为", contentMarkdown: `${title} 的详细行为。` }] });
 

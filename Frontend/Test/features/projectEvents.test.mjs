@@ -22,8 +22,10 @@ test("project event stream sends an initial snapshot and broadcasts roadmap chan
   });
 
   const handler = new RPCHandler(router);
+  const controller = new AbortController();
   const { matched, response } = await handler.handle(new Request("http://localhost/api/rpc/events/subscribe", {
     method: "POST",
+    signal: controller.signal,
     headers: { "content-type": "application/json" },
     body: JSON.stringify({ json: { project: "fixture" } }),
   }), { prefix: "/api/rpc" });
@@ -32,7 +34,11 @@ test("project event stream sends an initial snapshot and broadcasts roadmap chan
   assert.equal(response.status, 200);
   assert.match(response.headers.get("content-type") || "", /text\/event-stream/u);
   const reader = response.body.getReader();
-  t.after(() => reader.cancel());
+  t.after(async () => {
+    controller.abort();
+    await reader.cancel().catch(() => undefined);
+    await new Promise(resolve => setTimeout(resolve, 25));
+  });
   const decoder = new TextDecoder();
   let initial = "";
   while (!initial.includes('"type":"snapshot"')) {

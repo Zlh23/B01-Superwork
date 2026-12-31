@@ -3,11 +3,11 @@ import { mkdir, mkdtemp, readFile, rm, symlink, writeFile } from "node:fs/promis
 import os from "node:os";
 import path from "node:path";
 import test from "node:test";
-import { loadSuperworkProject, readProjectSource } from "../../../Backend/src/ProjectData/localWorkspaceData.ts";
+import { loadSuperworkProject, readProjectSource } from "../../../Backend/src/ProjectData/ProjectStorage/localWorkspaceData.ts";
 import { createTestSnakeProject } from "../support/test-snake-project.mjs";
 import { execFileSync } from "node:child_process";
-import { discoverGitHubProjects, watchGitHubProjects } from "../../../Backend/src/ProjectData/githubProjects.ts";
-import { listProjectsForMcp } from "../../../Backend/src/ProjectData/documentWriteService.ts";
+import { discoverGitHubProjects, watchGitHubProjects } from "../../../Backend/src/ProjectData/ProjectStorage/githubProjects.ts";
+import { listProjectsForMcp } from "../../../Backend/src/ProjectData/ProjectService/documentWriteService.ts";
 
 test("GitHub discovery pages owned manifests, groups by repository and prefers local origins", async t => {
   const root = await mkdtemp(path.join(os.tmpdir(), "github-catalog-"));
@@ -77,11 +77,40 @@ test("本地工作区从 Test Snake 描述文件和源码生成页面数据", as
   assert.equal(domain.name, "SnakeGameUI");
   assert.ok(domain.features.some(feature => feature.id === "snake-ui-canvas"));
   assert.equal(domain.data.length, 0, "the current SnakeGameUI document models runtime state as behavior, not a separate Data entity");
-  assert.equal(domain.interfaces.length, 0, "SnakeGameUI exposes its HTTP contracts through its dedicated service Domain, not as UI-owned interfaces");
+  assert.equal(domain.components.flatMap(component => component.functions).length, 0, "SnakeGameUI exposes its HTTP contracts through its dedicated service Domain, not as UI-owned Functions");
   const sourcePath = "Frontend/src/SnakeGameUI/app.js";
   const source = await readProjectSource({ root: testRoot, projectName: "Test Snake", path: sourcePath });
   assert.equal(source, await readFile(path.join(testRoot, sourcePath), "utf8"));
   assert.ok(domain.sourceInventory.some(item => item.path === sourcePath && item.lineCount === source.split(/\r\n?|\n/).length));
+});
+
+test("schema v8 的 Domain 条目迁移到正式 Component，保留 ID 与内容", async t => {
+  const root = await copyTestProject();
+  t.after(() => rm(root, { recursive: true, force: true }));
+  const domainPath = path.join(root, ".Superwork/domains/snake-game-ui.json");
+  const legacy = JSON.parse(await readFile(domainPath, "utf8"));
+  const expectedIds = {
+    data: legacy.data.map(item => item.id),
+    features: legacy.features.map(item => item.id),
+    interfaces: legacy.interfaces.map(item => item.id),
+  };
+  const loaded = await loadSuperworkProject({ root, projectName: "Test Snake" });
+  const domain = loaded.environments.flatMap(item => item.domains).find(item => item.id === legacy.id);
+  assert.ok(domain);
+  assert.equal(domain.components.length, 1);
+  assert.equal(domain.components[0].id, `${legacy.id}-component`);
+  assert.equal(domain.components[0].title, legacy.name + "Core");
+  assert.equal(domain.components[0].intro, legacy.intro, "the legacy Domain introduction becomes the new Component introduction");
+  assert.deepEqual(domain.components[0].data.map(item => item.id), expectedIds.data);
+  assert.deepEqual(domain.components[0].features.map(item => item.id), expectedIds.features);
+  assert.deepEqual(domain.components[0].functions.map(item => item.id), expectedIds.interfaces);
+  assert.equal(new Set([
+    ...domain.components.flatMap(component => component.data.map(item => item.id)),
+    ...domain.components.flatMap(component => component.features.map(item => item.id)),
+    ...domain.components.flatMap(component => component.functions.map(item => item.id)),
+  ]).size, expectedIds.data.length + expectedIds.features.length + expectedIds.interfaces.length);
+  assert.equal(loaded.project.projectGraph.functionCalls.filter(call => call.functionId === "snake-game-http-api").length, 1);
+  assert.equal(loaded.project.projectGraph.functionCalls[0].callerComponentId, "snake-game-ui-component");
 });
 
 test("Project workflow guides load as independent descriptive project data", async t => {
@@ -121,7 +150,7 @@ test("Environment 按归属加载多个独立部署配置并拒绝旧 dependenci
   await assert.rejects(loadSuperworkProject({ root, projectName: "Test Snake" }), /不再接受 dependencies/u);
 });
 
-test("Environment 和 Domain 可以声明实际源码目录并拒绝越界路径", async t => {
+test("Environment 与 Component 可以声明源码目录，旧 Domain 路径迁给正式 Component", async t => {
   const root = await copyTestProject();
   t.after(() => rm(root, { recursive: true, force: true }));
   const projectPath = path.join(root, ".Superwork/project.json");
@@ -142,7 +171,8 @@ test("Environment 和 Domain 可以声明实际源码目录并拒绝越界路径
   const loadedEnvironment = snapshot.environments.find(item => item.id === "frontend");
   const loadedDomain = loadedEnvironment.domains.find(item => item.id === "snake-game-ui");
   assert.equal(loadedEnvironment.sourceDirectory, "Frontend");
-  assert.equal(loadedDomain.sourceDirectory, "Frontend/src/SnakeGameUI");
+  assert.equal(loadedDomain.components[0].sourceDirectory, "Frontend/src/SnakeGameUI");
+  assert.ok(loadedDomain.components[0].sourceInventory.some(item => item.path === "Frontend/src/SnakeGameUI/app.js"));
   assert.ok(loadedDomain.sourceInventory.some(item => item.path === "Frontend/src/SnakeGameUI/app.js"));
   assert.ok(!snapshot.rootWarnings.some(warning => warning.includes("UI Runtime") || warning.includes("SnakeGameUI")));
 
@@ -174,9 +204,45 @@ test("外部 Interface 可拥有测试目录并按外部 Environment 校验归�
   };
   await writeFile(path.join(root, ".Superwork/test.json"), JSON.stringify(catalog));
   const loaded = await loadSuperworkProject({ root, projectName: "Test Snake" });
-  assert.equal(loaded.project.projectGraph.externalEnvironments[0].interfaces[0].id, "provider-api");
-  assert.equal(loaded.testCatalog?.interfaces[0].owner?.kind, "interface");
-  assert.equal(loaded.testCatalog?.interfaces[0].owner?.externalEnvironmentId, "provider");
+  assert.equal(loaded.project.projectGraph.externalEnvironments[0].functions[0].id, "provider-api");
+  assert.equal(loaded.testCatalog?.functions[0].owner?.kind, "function");
+  assert.equal(loaded.testCatalog?.functions[0].owner?.externalEnvironmentId, "provider");
+});
+
+test("提供方 Environment 可声明尚无调用方的 Interface", async t => {
+  const root = await copyTestProject();
+  t.after(() => rm(root, { recursive: true, force: true }));
+  const projectPath = path.join(root, ".Superwork/project.json");
+  const project = JSON.parse(await readFile(projectPath, "utf8"));
+  project.projectGraph.interfaces = [{
+    interfaceId: "snake-game-http-api",
+    definitionDomainId: "snake-game-service",
+    callers: [],
+  }];
+  await writeFile(projectPath, JSON.stringify(project));
+
+  const loaded = await loadSuperworkProject({ root, projectName: "Test Snake" });
+  assert.ok(!loaded.rootWarnings.some(warning => warning.includes("没有声明调用方")));
+  assert.ok(loaded.project.projectGraph.functions?.some(item => item.functionId === "snake-game-http-api"));
+});
+
+test("外部 Environment 保留具体 Provider 项目和环境引用", async t => {
+  const root = await copyTestProject();
+  t.after(() => rm(root, { recursive: true, force: true }));
+  const projectPath = path.join(root, ".Superwork/project.json");
+  const project = JSON.parse(await readFile(projectPath, "utf8"));
+  project.projectGraph.externalEnvironments = [{
+    id: "a03-react",
+    name: "A03 React UI",
+    provider: { projectKey: "A03-WorkspaceUI", environmentId: "react" },
+    interfaces: [],
+  }];
+  await writeFile(projectPath, JSON.stringify(project));
+
+  const loaded = await loadSuperworkProject({ root, projectName: "Test Snake" });
+  assert.deepEqual(loaded.project.projectGraph.externalEnvironments[0].provider, {
+    projectKey: "A03-WorkspaceUI", environmentId: "react",
+  });
 });
 
 test("项目根目录允许 Ref 参考资料文件夹", async t => {

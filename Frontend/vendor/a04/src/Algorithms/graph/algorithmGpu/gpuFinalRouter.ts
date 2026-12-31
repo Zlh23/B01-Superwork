@@ -222,7 +222,7 @@ function bestFanoutTree(edgeId:string,source:PortPoint,sourceBounds:Rect,sourceS
   // available when obstacles leave no alternative, while making a monotone
   // branch decisively preferable whenever one exists.
   const backtrackPenalty=totalBacktrackDistance*1000;
-  return{points,sections,junction,valid:hard.ok&&nodeViolations===0,backwardDistance:totalBacktrackDistance,score:length+bends*18+crossings*spacing*1000+backtrackPenalty+hardPenalty*1e9};
+  return{points,sections,junction,crossings,valid:hard.ok&&nodeViolations===0,backwardDistance:totalBacktrackDistance,score:length+bends*18+crossings*spacing*1000+backtrackPenalty+hardPenalty*1e9};
  };
  let shared=baselinePaths[0]?.length??0;
  for(let pathIndex=1;pathIndex<baselinePaths.length;pathIndex++){
@@ -234,6 +234,7 @@ function bestFanoutTree(edgeId:string,source:PortPoint,sourceBounds:Rect,sourceS
  let best=evaluate(baselineJunction,baselineSections);
  let bestForward=best&&best.backwardDistance<0.01?best:undefined;
  let bestValid=bestForward?.valid?bestForward:undefined;
+ if(bestValid?.crossings===0)return{points:bestValid.points,sections:bestValid.sections,junction:bestValid.junction};
  // When a target's independently routed path reverses against its overall
  // source→target direction, also try moving the fork upstream to the closest
  // point on the shared prefix. That can remove the return leg itself.
@@ -299,7 +300,7 @@ function bestFanoutTree(edgeId:string,source:PortPoint,sourceBounds:Rect,sourceS
     if(branch.length<2){feasible=false;break;}
     sections.push({id:`${edgeId}:branch:${index}`,role:"branch",targetPortId:target.portId,points:branch});
    }
-   if(feasible){const candidate=evaluate(junction,sections);if(candidate&&candidate.backwardDistance<0.01&&(!bestForward||candidate.score<bestForward.score))bestForward=candidate;if(candidate?.valid&&candidate.backwardDistance<0.01&&(!bestValid||candidate.score<bestValid.score))bestValid=candidate;if(candidate&&(!best||candidate.score<best.score))best=candidate;}
+   if(feasible){const candidate=evaluate(junction,sections);if(candidate&&candidate.backwardDistance<0.01&&(!bestForward||candidate.score<bestForward.score))bestForward=candidate;if(candidate?.valid&&candidate.backwardDistance<0.01&&candidate.crossings===0)return{points:candidate.points,sections:candidate.sections,junction:candidate.junction};if(candidate?.valid&&candidate.backwardDistance<0.01&&(!bestValid||candidate.score<bestValid.score))bestValid=candidate;if(candidate&&(!best||candidate.score<best.score))best=candidate;}
   }
  }
  return bestValid??bestForward??best;

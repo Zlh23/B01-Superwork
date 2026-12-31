@@ -26,6 +26,6 @@ fi
 # activation helper exits. Put the app supervisor in its own session and keep
 # this launcher attached to it so desktop environments track the real lifetime.
 if command -v setsid >/dev/null 2>&1; then
-  exec setsid --wait node "$PROJECT_ROOT/Frontend/src/WorkspaceLayout/Desktop/desktop-dev.mjs" "$@"
+  exec setsid --wait node "$PROJECT_ROOT/Frontend/src/WorkspaceLayout/DesktopShell/desktop-dev.mjs" "$@"
 fi
-exec node "$PROJECT_ROOT/Frontend/src/WorkspaceLayout/Desktop/desktop-dev.mjs" "$@"
+exec node "$PROJECT_ROOT/Frontend/src/WorkspaceLayout/DesktopShell/desktop-dev.mjs" "$@"

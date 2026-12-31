@@ -3,12 +3,12 @@ import assert from 'node:assert/strict';
 import React, { act } from 'react';
 import { createRoot } from 'react-dom/client';
 import { JSDOM } from 'jsdom';
-import { useDocumentFocus } from '../../../../Frontend/src/WorkspaceLayout/navigation/useDocumentFocus.ts';
-import { readPersistedFocus } from '../../../../Frontend/src/WorkspaceLayout/navigation/focusModel.ts';
+import { useDocumentFocus } from '../../../src/WorkspaceLayout/FocusNavigation/navigation/useDocumentFocus.ts';
+import { readPersistedFocus } from '../../../src/WorkspaceLayout/FocusNavigation/navigation/focusModel.ts';
 
 const environments = [{ name: 'Core', domains: [
-  { name: 'ProjectExplorer', interfaces: [{ id: 'read-project' }] },
-  { name: 'WorkspaceLayout', interfaces: [{ id: 'set-focus' }] },
+  { name: 'ProjectExplorer', components: [{ functions: [{ id: 'read-project' }] }] },
+  { name: 'WorkspaceLayout', components: [{ functions: [{ id: 'set-focus' }] }] },
 ] }];
 
 async function mount(t, projectKey = 'alpha', envs = environments, ready = true, url = 'http://localhost/?project=alpha') {
@@ -26,28 +26,28 @@ async function mount(t, projectKey = 'alpha', envs = environments, ready = true,
 test('focus restores from URL first, then updates project-scoped persistence and URL', async t => {
   const harness = await mount(t, 'alpha', environments, true, 'http://localhost/?project=alpha&focus=f0000000000000000');
   // Invalid tokens fall back to the first valid Environment/Domain focus.
-  assert.deepEqual(harness.controller.focus, { envName: 'Core', domain: 'ProjectExplorer', interface: undefined, rev: 0 });
-  await act(() => harness.controller.setDocsFocus({ envName: 'Core', domain: 'WorkspaceLayout', interface: 'set-focus' }));
-  assert.equal(harness.controller.focus.interface, 'set-focus');
-  assert.equal(readPersistedFocus('alpha')?.interface, 'set-focus');
+  assert.deepEqual(harness.controller.focus, { envName: 'Core', domain: 'ProjectExplorer', function: undefined, rev: 0 });
+  await act(() => harness.controller.setDocsFocus({ envName: 'Core', domain: 'WorkspaceLayout', function: 'set-focus' }));
+  assert.equal(harness.controller.focus.function, 'set-focus');
+  assert.equal(readPersistedFocus('alpha')?.function, 'set-focus');
   assert.match(new URL(harness.dom.window.location.href).searchParams.get('focus'), /^f[a-f0-9]{16}$/);
 });
 
-test('snapshot refresh drops a removed interface while keeping the existing parent focus', async t => {
+test('snapshot refresh drops a removed Function while keeping the existing parent focus', async t => {
   const harness = await mount(t, 'beta', environments, true, 'http://localhost/?project=beta');
-  await act(() => harness.controller.setDocsFocus({ envName: 'Core', domain: 'WorkspaceLayout', interface: 'set-focus' }));
+  await act(() => harness.controller.setDocsFocus({ envName: 'Core', domain: 'WorkspaceLayout', function: 'set-focus' }));
   assert.equal(harness.controller.focus.domain, 'WorkspaceLayout');
-  await act(() => harness.root.render(React.createElement(harness.Probe, { projectKey: 'beta', environments: [{ name: 'Core', domains: [{ name: 'WorkspaceLayout', interfaces: [] }] }], ready: true })));
+  await act(() => harness.root.render(React.createElement(harness.Probe, { projectKey: 'beta', environments: [{ name: 'Core', domains: [{ name: 'WorkspaceLayout', components: [] }] }], ready: true })));
   assert.equal(harness.controller.focus.domain, 'WorkspaceLayout');
-  assert.equal(harness.controller.focus.interface, undefined);
+  assert.equal(harness.controller.focus.function, undefined);
 });
 
 test('changing projects clears focus while loading and restores the new project focus after data arrives', async t => {
   const harness = await mount(t, 'alpha');
-  globalThis.localStorage.setItem('superwork:focus:v1:beta', JSON.stringify({ envName: 'Core', domain: 'WorkspaceLayout', interface: 'set-focus', rev: 2 }));
+  globalThis.localStorage.setItem('superwork:focus:v1:beta', JSON.stringify({ envName: 'Core', domain: 'WorkspaceLayout', function: 'set-focus', rev: 2 }));
   await act(() => harness.root.render(React.createElement(harness.Probe, { projectKey: 'beta', environments: [], ready: false })));
   assert.equal(harness.controller.focus, null);
   await act(() => harness.root.render(React.createElement(harness.Probe, { projectKey: 'beta', environments, ready: true })));
   assert.equal(harness.controller.focus.domain, 'WorkspaceLayout');
-  assert.equal(harness.controller.focus.interface, 'set-focus');
+  assert.equal(harness.controller.focus.function, 'set-focus');
 });

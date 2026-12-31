@@ -3,181 +3,251 @@
   "environmentId": "frontend",
   "name": "ProjectExplorer",
   "intro": "负责项目与 Environment/Domain 关系图、文档详情和源码阅读器。项目图从本项目所有 Environment 图的通信边界汇总派生，并使用 A04 的 FreePortGraphCanvas 布局和渲染；Environment 图也使用该组件。Domain 文档区显示 Data 与 Feature，Interface 可从关系图聚焦后在阅读器查看。源码树作为设计分布详情的一部分，点击文件后由 SourceReader 读取。工作台共享布局树决定 Domain 内容区的嵌套平面关系，ProjectExplorer 的区域内容不自行排列工作台分栏。WorkspaceLayout 组合这些视图并提供选择回调；项目发现、文档加载与校验、源码读取、文件变更同步和文档写入由 ProjectData 提供。",
-  "data": [],
-  "features": [
+  "components": [
     {
-      "id": "project-environment-diagrams",
-      "title": "项目与 Environment 图结构",
-      "sections": [
+      "id": "project-explorer-component",
+      "title": "ProjectBrowser",
+      "sourceDirectory": "Frontend/src/ProjectExplorer/ProjectBrowser",
+      "data": [],
+      "features": [
         {
-          "title": "节点粒度",
-          "contentMarkdown": "项目图从本项目全部 Environment 图的 FreePortGraph 输入派生：保留每个 Environment 及其跨 Environment 通信边界，将各 Environment 图中的 Domain 端点折叠到所属 Environment，并合并相同方向的 Environment 关系。Environment 图以当前 Environment 的本地 Domain 为节点；当前 Environment 作为 Group 包裹本地 Domain，对端 Environment 或外部提供方作为 Group 外的 peer 节点，只呈现相关真实边界 Interface，不展开对端 Domain。项目图不保存独立节点、关系或布局数据。输出 Port 标签在 Node 上居中横跨显示；因此，不论输出 Port 朝向哪一侧，同一 Node 内的所有输出 Port 都必须共享唯一纵向槽位。布局几何验收必须按标签实际外框检查碰撞并禁止重叠，不能只检查 Port 锚点或连线路径。"
+          "id": "domain-project-explorer",
+          "title": "Domain 文档阅读",
+          "sections": [
+            {
+              "title": "实体分类",
+              "contentMarkdown": "Domain 内容区分为 Data、Feature 和 Interface。当前工作台在 Domain 主内容中并列展示 Data 与 Feature；不展示独立的 Interface 列表。Interface 详情仍可通过 Environment 图中的 Port 聚焦后在文档阅读器查看。"
+            },
+            {
+              "title": "详情结构",
+              "contentMarkdown": "Data 详情展示字段表和 Markdown 描述；Feature 由多个可展开的标题/正文区块组成；Interface 详情按输入、输出、描述展示，并在顶部显示接口签名。比较模式开启时，项目定位、Environment 与 Domain 简介以及 Data、Feature、Interface 条目仍在原有界面位置呈现差异：新增、移除、修改分别带有状态标记，修改或移除项可展开查看上一版本内容。实体条目的差异标记覆盖在卡片左上角，不占标题文字空间。Data、Feature、Interface 类型标题同时显示本类新增、移除、修改数量；Domain 汇总简介和三类实体的变更，Environment 再汇总简介及其全部 Domain 的变更。比较模式关闭时只显示当前文档，不计算或展示差异标记、汇总计数及上一版本内容；比较基准为上一已发布 Tag。项目任务和当前 Plan 不属于比较范围。"
+            },
+            {
+              "title": "Markdown",
+              "contentMarkdown": "项目、Environment、Domain 和实体说明支持 Markdown 渲染。Feature 的每个区块分别渲染 Markdown。"
+            }
+          ]
         },
         {
-          "title": "接口与外部通信",
-          "contentMarkdown": "当前 Environment 的每个 Domain 及其已声明 Interface 都进入 A04 FreePortGraph 模型：Domain 映射为 Node，Interface 映射为该 Node 的 Port；无连接的 Interface 也保留为可见 Port。跨 Environment 的目标 Interface 显示在对应 peer Environment 节点上，并连到本地真实调用 Domain。通信关系由接口声明和调用方绑定派生，不创建虚构 Interface；一个来源连接多个目标时，适配为一条带多个目标 Port 的逻辑 Edge，由 A04 组件生成共享主干、分支和 junction。图上的 Interface Port 标签直接使用 Interface 文档的正式名称（title）；正式名称是所有 Superwork 项目的文档结构规则，最多六个计量字符，不通过 A04 适配层另外生成缩写。详细协议和行为写在 Interface 的 subtitle、description 与 operations 中。\\n\\nA04 Algorithm 是项目图中的外部 Environment（`a04-algorithm`），不属于任何内部 Domain。其图画布、Algorithm A 布局、Node 尺寸、SelectMenu 与 ScrollFadeViewport 能力作为外部 Interface 登记，并按实际调用方绑定到 ProjectExplorer、ProjectData 或 WorkspaceLayout。Environment 图以外部 Environment 及其被消费的接口 Port 表示依赖，不在 Domain 卡片上叠加模块标签。"
+          "id": "workspace-layout-integration",
+          "title": "工作台组件组合与回调协作",
+          "sections": [
+            {
+              "title": "组件契约",
+              "contentMarkdown": "WorkspaceLayout 组合 EnvironmentPanel、DomainPanel、MarkdownView、ProjectGraphView、InterfaceFeatureDetails、DataDetails、FeatureDetails、SourceTree、ProjectDockBar 与 SourceReader。它们属于同一组聚合组件接口，在“组件接口”中各占一行，分别描述各自的 props、渲染结果、备注与示例。SourceTree 嵌入设计分布详情；工作台 Domain 主内容只呈现 Data 和 Feature，Interface 通过图中 Port 聚焦后在阅读器查看。不要把每个组件拆成独立 Interface；不同的 HTTP/MCP 契约或具有独立调用边界的能力仍单独建 Interface。项目选择菜单展开后覆盖下方工作区内容，不受任务栏或分栏祖先容器裁剪；项目较多时菜单在自身视口内滚动。\n\nProjectDockBar 从 @a03/workspace-ui 导入 SelectMenu， 提供受控选择、键盘与焦点管理、portal 菜单及边界定位；B01 提供项目选项和当前项目，并保留自己的加载、错误与选择行为。EnvironmentGraphSpaceCanvas 使用 A04 Algorithm 的 FreePortGraphCanvas 呈现 Environment 图并在组件内部通过 Worker 计算布局；B01 负责把项目图关系映射为 FreePortGraph 并将选择结果映射回文档实体。WorkspaceLayout 的 ScrollFadeViewport 是 A03 ScrollFadeViewport 的纯样式适配层，用于任务列表、任务上下文/关联和 Plan 内容滚动；B01 保留已有 CSS 类、渐隐色和布局。B01 在 Frontend/app/layout.tsx 显式导入 A03 的 transparent-scrollbars.css，让全局滚动槽背景透明、滑块仍可见；该样式不替换原生滚动行为。图画布和图算法归 A04，通用控件、工作区布局和样式归 A03，项目数据、关系映射、状态、文案与组件布局样式归 B01。"
+            },
+            {
+              "title": "组件回调契约",
+              "contentMarkdown": "组件接口中的回调由 WorkspaceLayout 注册、ProjectExplorer 组件在交互时触发，例如 EnvironmentPanel.onDocsFocus、DomainPanel.onDocsFocus/onOpenFeaturesChange/onSelectFeature/onSelectInterface、SourceTree.onFileSelect、SourceReader.onDiagnosticError、ProjectDockBar.onSelect。它们是“组件接口”自身的契约，不再单独登记 callbackRelations。项目图将这个 Interface 与 WorkspaceLayout 之间的调用关系画成双向箭头，以表达组件接收回调并触发回调；这不表示两个 Domain 之间存在另一条独立接口。ProjectGraphView 的节点选择回调仅在 ProjectExplorer 内部组合。EnvironmentGraphSpaceCanvas 接收 A04 的 Node/Port 选择事件，并映射为本地 Environment、Domain 或 Interface 的文档选择回调。 ProjectDockBar 使用 folders 组织可展开的两层项目菜单，只有选择项目才调用 onSelect(id)。"
+            }
+          ]
         },
         {
-          "title": "选择与呈现",
-          "contentMarkdown": "Environment、Domain 与 Interface 的选择由 B01 适配器把 A04 组件的 Node/Port 选择映射回真实文档 ID。点击 Environment peer 可切换 Environment；点击 Domain 或 Port 可聚焦对应 Domain 或 Interface 文档。Node 的完整可见 bounds（含卡片内留白）都是可选择命中区域，透明命中目标必须与 Node 的布局 bounds 使用相同坐标和尺寸；不能只把标题或 Port 的绘制图形当作 Node 命中目标。Fit、缩放、平移和父容器尺寸变化后，点击命中区域须继续与屏幕上绘制的 Node 对齐。Port 保持各自独立命中区域，点击 Port 选择 Interface 且不得冒泡成 Node 选择。Environment 简介和部署配置在图外上下文区显示；展示当前 Environment 自己的 `deploymentConfigs`，按配置分别显示目标平台、架构、运行时要求、准备步骤和启动方式；空数组显示“暂无部署配置”。"
-        },
-        {
-          "title": "图表操作",
-          "contentMarkdown": "项目图与 Environment 图均使用 A04 FreePortGraphCanvas，填满各自父布局，按可用空间适配并支持滚轮缩放、拖动平移及图表控件操作。项目定位卡片，以及 Environment 名称、简介和部署配置信息位于图外，与画布同属父容器；Environment Group 只表示当前 Environment 的边界。Environment Group 左上角的名称文字使用该 Environment 的颜色；B01 通过 Environment 图容器的局部呈现样式应用文字颜色，不改变 A04 布局输入；Group 外框保持原来的中性色，不随文字着色。普通一对一 Edge 从来源 Node 的颜色渐变到目标 Node 的颜色；扇出 Edge 的共享主干保持来源颜色语义，各分支渐变到对应目标 Node。Edge 穿过 Environment Group 或 Domain Node 的边界时，在边框对应位置使用该容器或 Node 的背景色形成小段断口，使连线视觉上穿过边框且保持连续可见。"
-        },
-        {
-          "title": "Domain 双向回调",
-          "contentMarkdown": "接口声明的双向调用（`communications` 中 `bidirectional: true`）与独立的 Domain 回调协作（`callbackRelations`）都在 Environment 图中使用 A04 FreePortGraphCanvas 的单条双向 Edge 表示。线路在两端显示箭头，但适配器只生成一条逻辑关系、一条路由和一个关系 ID，不复制成两条相反方向的边。普通单向接口调用维持单向箭头。"
-        },
-        {
-          "title": "Algorithm B 后台布局与缓存",
-          "contentMarkdown": "B01 后端通过 Node.js worker 执行 A04 共享的 TypeScript Algorithm B。候选评分在 Node.js CPU 上完成，精确路由与几何验收由 A04 TypeScript 实现完成；结果按照图结构与算法版本计算缓存身份，后端在缺少匹配快照时异步生成并保存，前端只读取布局快照。"
+          "id": "project-workflow-guides",
+          "title": "项目工作流指南",
+          "sections": [
+            {
+              "title": "独立指南数据",
+              "contentMarkdown": "项目工作流指南保存在 ProjectRecord 的 `workflows` 集合中，每项由稳定 ID、标题与 Markdown 说明组成。它描述人和 Agent 如何上手与使用项目，不记录工作执行状态，也不从 Roadmap/Plan 任务派生。"
+            },
+            {
+              "title": "入口与 overlay",
+              "contentMarkdown": "项目定位按钮在工作台根层固定显示。点击后以覆盖层呈现“概览、任务、工作流、资料”四个页签，左侧目录与右侧详情可拖动调整；窄屏改为上下排列。概览和任务读取当前 Roadmap，任务可切换现有右侧阅读器，相关文档会定位到原工作台。工作流正文完整显示；资料按启动说明、登记测试、原生测试、归档预览、模块清单和版本文档组织。登记测试按测试清单中的完整 ID 匹配，原生子用例按文件分组。归档预览通过 project.archivePreview 只读读取当前项目根目录的 Git 状态，不提交文件；非 Git 目录显示可理解的错误。关闭按钮或 Escape 关闭浮层，保留已有底层工作台焦点。"
+            },
+            {
+              "title": "面向人和 Agent 的内容",
+              "contentMarkdown": "指南集合承接 README 和 Agent Markdown 原本承担的快速上手信息。项目可分别介绍安装与连接、开始或继续工作、设计规划、实现和验证、审查、性能调查、维护项目知识、协调 Agent、完成里程碑与发布，以及更新后刷新 MCP 与 Skills。各项目自行维护其指南标题与说明。"
+            }
+          ]
         }
-      ]
+      ],
+      "functions": [
+        {
+          "id": "project-explorer-component-api",
+          "title": "组件接口",
+          "subtitle": "Environment 与 Domain 视图 / 源码与文档呈现",
+          "descriptionMarkdown": "## 描述\nProjectExplorer 提供项目关系图、Environment/Domain 文档视图、源码目录与详情组件。WorkspaceLayout 组合这些组件并传递选择回调；本接口同时记录跨 Domain 调用的项目展示辅助函数。",
+          "operations": [
+            {
+              "name": "EnvironmentPanel(props)",
+              "input": "EnvironmentPanelProps",
+              "output": "ReactElement",
+              "description": "呈现 Environment 选择器、关系图和环境内 Domain 内容。",
+              "inputExample": "<EnvironmentPanel projectGraph={graph} environments={environments} view={view} onDocsFocus={setDocsFocus} />",
+              "outputExample": "<div className=\"env-panel\"><EnvironmentSelector /><EnvironmentDiagram /></div>"
+            },
+            {
+              "name": "DomainPanel(props)",
+              "input": "DomainPanelProps",
+              "output": "ReactElement",
+              "description": "呈现 Domain 概览以及 Data、Feature 内容；Interface 详情通过图中 Port 聚焦后在文档阅读器显示。",
+              "inputExample": "<DomainPanel projectGraph={graph} environments={environments} view={view} onDocsFocus={setDocsFocus} part=\"content\" />",
+              "outputExample": "<section className=\"domain-panel\"><DomainOverview /><DataList /><FeatureList /></section>"
+            },
+            {
+              "name": "ProjectGraphView(props)",
+              "input": "ProjectGraphViewProps",
+              "output": "ReactElement",
+              "description": "呈现项目关系图，输入仅由所有 Environment 图的跨环境关系归纳生成，并使用 A04 FreePortGraphCanvas；传入 environmentId 时呈现对应 Environment 的 A04 关系图。",
+              "inputExample": "<ProjectGraphView graph={graph} projectPurpose={roadmap.purpose} onSelectEnvironment={openEnvironment} />",
+              "outputExample": "<div className=\"project-graph__canvas--project-engine\"><FreePortGraphCanvas graph={derivedEnvironmentRelations} /></div> 或 <div className=\"project-graph__canvas--environment-engine\"><FreePortGraphCanvas graph={environmentGraph} /></div>"
+            },
+            {
+              "name": "buildSourceTree",
+              "input": "(files: string[], lineCounts?: Map<string, number>)",
+              "output": "SourceTreeNode",
+              "description": "把源码路径和行数映射为可折叠的目录树。",
+              "inputExample": "buildSourceTree([\"Backend/src/ProjectData/roadmapService.ts\"], new Map([[\"Backend/src/ProjectData/roadmapService.ts\", 10]]))",
+              "outputExample": "{ name: \"Backend\", children: [{ name: \"src\", children: [...] }] }"
+            },
+            {
+              "name": "colorsForDomains",
+              "input": "(names: string[], accents?: Record<string, string>)",
+              "output": "Record<string, string>",
+              "description": "按 Domain 名称和 accent 配置生成稳定颜色映射。",
+              "inputExample": "colorsForDomains([\"ProjectData\", \"ProjectValidation\"], accents)",
+              "outputExample": "{ \"ProjectData\": \"#7c6bd1\", \"ProjectValidation\": \"#d05b83\" }"
+            },
+            {
+              "name": "compareEntity",
+              "input": "(current?: { id: string }, previous?: { id: string })",
+              "output": "DocumentChange | undefined",
+              "description": "比较当前与上一版本的单个实体，返回新增、删除、修改或无变化。",
+              "inputExample": "compareEntity(currentFeature, previousFeature)",
+              "outputExample": "{ kind: \"modified\", changedFields: [\"sections\"] }"
+            }
+          ]
+        }
+      ],
+      "intro": "组织层级导航、文档列表、详情与版本差异。"
     },
     {
-      "id": "domain-project-explorer",
-      "title": "Domain 文档阅读",
-      "sections": [
+      "id": "relationship-graphs",
+      "title": "RelationshipGraphs",
+      "sourceDirectory": "Frontend/src/ProjectExplorer/RelationshipGraphs",
+      "data": [],
+      "features": [
         {
-          "title": "实体分类",
-          "contentMarkdown": "Domain 内容区分为 Data、Feature 和 Interface。当前工作台在 Domain 主内容中并列展示 Data 与 Feature；不展示独立的 Interface 列表。Interface 详情仍可通过 Environment 图中的 Port 聚焦后在文档阅读器查看。"
+          "id": "project-environment-diagrams",
+          "title": "项目与 Environment 图结构",
+          "sections": [
+            {
+              "title": "节点粒度",
+              "contentMarkdown": "项目图从本项目全部 Environment 图的 FreePortGraph 输入派生：保留每个 Environment 及其跨 Environment 通信边界，将各 Environment 图中的 Domain 端点折叠到所属 Environment，并合并相同方向的 Environment 关系。Environment 图以当前 Environment 的本地 Domain 为节点；当前 Environment 作为 Group 包裹本地 Domain，对端 Environment 或外部提供方作为 Group 外的 peer 节点，只呈现相关真实边界 Interface，不展开对端 Domain。项目图不保存独立节点、关系或布局数据。输出 Port 标签在 Node 上居中横跨显示；因此，不论输出 Port 朝向哪一侧，同一 Node 内的所有输出 Port 都必须共享唯一纵向槽位。布局几何验收必须按标签实际外框检查碰撞并禁止重叠，不能只检查 Port 锚点或连线路径。"
+            },
+            {
+              "title": "接口与外部通信",
+              "contentMarkdown": "当前 Environment 的每个 Domain 及其已声明 Interface 都进入 A04 FreePortGraph 模型：Domain 映射为 Node，Interface 映射为该 Node 的 Port；无连接的 Interface 也保留为可见 Port。跨 Environment 的目标 Interface 显示在对应 peer Environment 节点上，并连到本地真实调用 Domain。通信关系由接口声明和调用方绑定派生，不创建虚构 Interface；一个来源连接多个目标时，适配为一条带多个目标 Port 的逻辑 Edge，由 A04 组件生成共享主干、分支和 junction。图上的 Interface Port 标签直接使用 Interface 文档的正式名称（title）；正式名称是所有 Superwork 项目的文档结构规则，最多六个计量字符，不通过 A04 适配层另外生成缩写。详细协议和行为写在 Interface 的 subtitle、description 与 operations 中。\\n\\nA04 Algorithm 是项目图中的外部 Environment（`a04-algorithm`），不属于任何内部 Domain。其图画布、Algorithm A 布局、Node 尺寸、SelectMenu 与 ScrollFadeViewport 能力作为外部 Interface 登记，并按实际调用方绑定到 ProjectExplorer、ProjectData 或 WorkspaceLayout。Environment 图以外部 Environment 及其被消费的接口 Port 表示依赖，不在 Domain 卡片上叠加模块标签。"
+            },
+            {
+              "title": "选择与呈现",
+              "contentMarkdown": "Environment、Domain 与 Interface 的选择由 B01 适配器把 A04 组件的 Node/Port 选择映射回真实文档 ID。点击 Environment peer 可切换 Environment；点击 Domain 或 Port 可聚焦对应 Domain 或 Interface 文档。Node 的完整可见 bounds（含卡片内留白）都是可选择命中区域，透明命中目标必须与 Node 的布局 bounds 使用相同坐标和尺寸；不能只把标题或 Port 的绘制图形当作 Node 命中目标。Fit、缩放、平移和父容器尺寸变化后，点击命中区域须继续与屏幕上绘制的 Node 对齐。Port 保持各自独立命中区域，点击 Port 选择 Interface 且不得冒泡成 Node 选择。Environment 简介和部署配置在图外上下文区显示；展示当前 Environment 自己的 `deploymentConfigs`，按配置分别显示目标平台、架构、运行时要求、准备步骤和启动方式；空数组显示“暂无部署配置”。"
+            },
+            {
+              "title": "图表操作",
+              "contentMarkdown": "项目图与 Environment 图均使用 A04 FreePortGraphCanvas，填满各自父布局，按可用空间适配并支持滚轮缩放、拖动平移及图表控件操作。项目定位卡片，以及 Environment 名称、简介和部署配置信息位于图外，与画布同属父容器；Environment Group 只表示当前 Environment 的边界。Environment Group 左上角的名称文字使用该 Environment 的颜色；B01 通过 Environment 图容器的局部呈现样式应用文字颜色，不改变 A04 布局输入；Group 外框保持原来的中性色，不随文字着色。普通一对一 Edge 从来源 Node 的颜色渐变到目标 Node 的颜色；扇出 Edge 的共享主干保持来源颜色语义，各分支渐变到对应目标 Node。Edge 穿过 Environment Group 或 Domain Node 的边界时，在边框对应位置使用该容器或 Node 的背景色形成小段断口，使连线视觉上穿过边框且保持连续可见。"
+            },
+            {
+              "title": "Domain 双向回调",
+              "contentMarkdown": "接口声明的双向调用（`communications` 中 `bidirectional: true`）与独立的 Domain 回调协作（`callbackRelations`）都在 Environment 图中使用 A04 FreePortGraphCanvas 的单条双向 Edge 表示。线路在两端显示箭头，但适配器只生成一条逻辑关系、一条路由和一个关系 ID，不复制成两条相反方向的边。普通单向接口调用维持单向箭头。"
+            },
+            {
+              "title": "Algorithm B 后台布局与缓存",
+              "contentMarkdown": "B01 后端通过 Node.js worker 执行 A04 共享的 TypeScript Algorithm B。候选评分在 Node.js CPU 上完成，精确路由与几何验收由 A04 TypeScript 实现完成；结果按照图结构与算法版本计算缓存身份，后端在缺少匹配快照时异步生成并保存，前端只读取布局快照。"
+            }
+          ]
         },
         {
-          "title": "详情结构",
-          "contentMarkdown": "Data 详情展示字段表和 Markdown 描述；Feature 由多个可展开的标题/正文区块组成；Interface 详情按输入、输出、描述展示，并在顶部显示接口签名。比较模式开启时，项目定位、Environment 与 Domain 简介以及 Data、Feature、Interface 条目仍在原有界面位置呈现差异：新增、移除、修改分别带有状态标记，修改或移除项可展开查看上一版本内容。实体条目的差异标记覆盖在卡片左上角，不占标题文字空间。Data、Feature、Interface 类型标题同时显示本类新增、移除、修改数量；Domain 汇总简介和三类实体的变更，Environment 再汇总简介及其全部 Domain 的变更。比较模式关闭时只显示当前文档，不计算或展示差异标记、汇总计数及上一版本内容；比较基准为上一已发布 Tag。项目任务和当前 Plan 不属于比较范围。"
-        },
-        {
-          "title": "Markdown",
-          "contentMarkdown": "项目、Environment、Domain 和实体说明支持 Markdown 渲染。Feature 的每个区块分别渲染 Markdown。"
+          "id": "relationship-based-graph-layout",
+          "title": "关系驱动的图布局",
+          "sections": [
+            {
+              "title": "空间测量",
+              "contentMarkdown": "Project 与每个 Environment 图均以规范化 FreePortGraph 输入计算稳定指纹，布局结果按项目/图作用域保存在项目 `.Superwork/layouts/<engine-version>/`。当前布局使用 A04 FreePortGraphCanvas 的 Algorithm B；布局引擎版本、图输入与固定间距共同决定快照键。Algorithm B 以 720×360 作为软目标，图可以超出目标，评分同时考虑面积、目标尺寸偏差、总线长、转折与交叉，不因超过软目标而判为硬约束失败。节点位置、Port 方向/顺序与正交路径共同参与搜索；交叉计入评分，Node/Port/Group 避让、正交路径与线路间距按硬几何规则验收。父视口只影响 Fit/缩放。"
+            },
+            {
+              "title": "布局实现",
+              "contentMarkdown": "ProjectExplorer 在前端从 Superwork 关系数据构造与 Backend 预计算一致的 Project/Environment FreePortGraph。Backend 以 Node.js 复用 A04 Algorithm B，发现图输入或算法版本缺少匹配快照时在后台队列中计算，并原子写入项目 `.Superwork/layouts/<engine-version>/`；每个 Project/Environment scope 使用独立文件。相同输入和算法版本直接读取快照；输入变化后排队重算并替换当前 scope 的快照。前端只以 GET 读取匹配输入指纹的快照和 queued/running/failed 状态，不在浏览器计算或回写。"
+            },
+            {
+              "title": "连线与标签",
+              "contentMarkdown": "项目图只从所有 Environment 图派生 Environment 节点和节点间通信方向；相同方向关系合并为 Node-to-Node Edge，不创建或显示用于标记关系的虚构 Port，也不展示 Interface 明细或关系数量。Environment 图的 Edge 由 B01 根据接口声明与调用方绑定构造，保留每个目标 Port；一对多关系以单条逻辑 Edge 输入，由 A04 组件完成共享主干、分支和 junction 路由。最终评估覆盖完整图的 Interface 顺序、节点避让、所有线路交叉及分支回折。项目图和 Environment 图的 Node、Port、Group 外观及连线布局均由 A04 组件负责。"
+            }
+          ]
         }
-      ]
+      ],
+      "functions": [
+        {
+          "id": "graph-view",
+          "title": "关系图视图",
+          "subtitle": "ProjectGraphView",
+          "descriptionMarkdown": "## 描述\n渲染关系图和图节点",
+          "operations": [
+            {
+              "name": "ProjectGraphView",
+              "input": "props",
+              "output": "ReactNode",
+              "description": "渲染关系图和图节点",
+              "inputExample": "{projectKey,graph}",
+              "outputExample": "<ProjectGraphView />"
+            }
+          ]
+        }
+      ],
+      "intro": "显示项目及各层关系图，处理节点与端口选择。"
     },
     {
-      "id": "source-tree-reader",
-      "title": "源码树与阅读器",
-      "sections": [
+      "id": "source-browser",
+      "title": "SourceBrowser",
+      "sourceDirectory": "Frontend/src/ProjectExplorer/SourceBrowser",
+      "data": [],
+      "features": [
         {
-          "title": "源码树",
-          "contentMarkdown": "源码树嵌入 Environment/Project 设计分布详情，按源码清单中的 Environment、Domain 和文件路径组织文件及行数；它不是工作台常驻的独立源码目录栏。在 Domain 视图中，鼠标停留在左侧 Domain 选择器上方当前选中项的“行数 · 文件数”文字上，会通过统一 Hover Window 展示该 Domain 的源码树；Domain 标签和右侧 Domain 总计不触发源码树。"
-        },
-        {
-          "title": "源码展示",
-          "contentMarkdown": "源码正文由右侧 SourceReader 在选中或聚焦文件后通过本地源码 API 获取；阅读器提供语法高亮、行号和焦点行定位。文档快照只包含源码清单，不携带文件正文。"
-        },
-        {
-          "title": "选择反馈",
-          "contentMarkdown": "设计分布详情中的源码树标记当前文件；项目、文档实体和源码焦点通过 URL 与本地焦点状态恢复。Hover Window 可从触发文字移动到浮窗，等待后保持显示，离开浮窗后关闭。"
+          "id": "source-tree-reader",
+          "title": "源码树与阅读器",
+          "sections": [
+            {
+              "title": "源码树",
+              "contentMarkdown": "源码树嵌入 Environment/Project 设计分布详情，按源码清单中的 Environment、Domain 和文件路径组织文件及行数；它不是工作台常驻的独立源码目录栏。在 Domain 视图中，鼠标停留在左侧 Domain 选择器上方当前选中项的“行数 · 文件数”文字上，会通过统一 Hover Window 展示该 Domain 的源码树；Domain 标签和右侧 Domain 总计不触发源码树。"
+            },
+            {
+              "title": "源码展示",
+              "contentMarkdown": "源码正文由右侧 SourceReader 在选中或聚焦文件后通过本地源码 API 获取；阅读器提供语法高亮、行号和焦点行定位。文档快照只包含源码清单，不携带文件正文。"
+            },
+            {
+              "title": "选择反馈",
+              "contentMarkdown": "设计分布详情中的源码树标记当前文件；项目、文档实体和源码焦点通过 URL 与本地焦点状态恢复。Hover Window 可从触发文字移动到浮窗，等待后保持显示，离开浮窗后关闭。"
+            }
+          ]
         }
-      ]
-    },
-    {
-      "id": "relationship-based-graph-layout",
-      "title": "关系驱动的图布局",
-      "sections": [
+      ],
+      "functions": [
         {
-          "title": "空间测量",
-          "contentMarkdown": "Project 与每个 Environment 图均以规范化 FreePortGraph 输入计算稳定指纹，布局结果按项目/图作用域保存在项目 `.Superwork/layouts/<engine-version>/`。当前布局使用 A04 FreePortGraphCanvas 的 Algorithm B；布局引擎版本、图输入与固定间距共同决定快照键。Algorithm B 以 720×360 作为软目标，图可以超出目标，评分同时考虑面积、目标尺寸偏差、总线长、转折与交叉，不因超过软目标而判为硬约束失败。节点位置、Port 方向/顺序与正交路径共同参与搜索；交叉计入评分，Node/Port/Group 避让、正交路径与线路间距按硬几何规则验收。父视口只影响 Fit/缩放。"
-        },
-        {
-          "title": "布局实现",
-          "contentMarkdown": "ProjectExplorer 在前端从 Superwork 关系数据构造与 Backend 预计算一致的 Project/Environment FreePortGraph。Backend 以 Node.js 复用 A04 Algorithm B，发现图输入或算法版本缺少匹配快照时在后台队列中计算，并原子写入项目 `.Superwork/layouts/<engine-version>/`；每个 Project/Environment scope 使用独立文件。相同输入和算法版本直接读取快照；输入变化后排队重算并替换当前 scope 的快照。前端只以 GET 读取匹配输入指纹的快照和 queued/running/failed 状态，不在浏览器计算或回写。"
-        },
-        {
-          "title": "连线与标签",
-          "contentMarkdown": "项目图只从所有 Environment 图派生 Environment 节点和节点间通信方向；相同方向关系合并为 Node-to-Node Edge，不创建或显示用于标记关系的虚构 Port，也不展示 Interface 明细或关系数量。Environment 图的 Edge 由 B01 根据接口声明与调用方绑定构造，保留每个目标 Port；一对多关系以单条逻辑 Edge 输入，由 A04 组件完成共享主干、分支和 junction 路由。最终评估覆盖完整图的 Interface 顺序、节点避让、所有线路交叉及分支回折。项目图和 Environment 图的 Node、Port、Group 外观及连线布局均由 A04 组件负责。"
+          "id": "source-view",
+          "title": "源码浏览",
+          "subtitle": "文件树与源码阅读",
+          "operations": [
+            {
+              "name": "SourceReader",
+              "input": "props",
+              "output": "ReactNode",
+              "description": "显示当前文件源码",
+              "inputExample": "{selectedFilePath}",
+              "outputExample": "<SourceReader />"
+            },
+            {
+              "name": "SourceTree",
+              "input": "props",
+              "output": "ReactNode",
+              "description": "展开组件源码树",
+              "inputExample": "{node,maxLines}",
+              "outputExample": "<SourceTree />"
+            }
+          ],
+          "descriptionMarkdown": "## 描述\n显示当前文件源码\n\n展开组件源码树"
         }
-      ]
-    },
-    {
-      "id": "workspace-layout-integration",
-      "title": "工作台组件组合与回调协作",
-      "sections": [
-        {
-          "title": "组件契约",
-          "contentMarkdown": "WorkspaceLayout 组合 EnvironmentPanel、DomainPanel、MarkdownView、ProjectGraphView、InterfaceFeatureDetails、DataDetails、FeatureDetails、SourceTree、ProjectDockBar 与 SourceReader。它们属于同一组聚合组件接口，在“组件接口”中各占一行，分别描述各自的 props、渲染结果、备注与示例。SourceTree 嵌入设计分布详情；工作台 Domain 主内容只呈现 Data 和 Feature，Interface 通过图中 Port 聚焦后在阅读器查看。不要把每个组件拆成独立 Interface；不同的 HTTP/MCP 契约或具有独立调用边界的能力仍单独建 Interface。项目选择菜单展开后覆盖下方工作区内容，不受任务栏或分栏祖先容器裁剪；项目较多时菜单在自身视口内滚动。\n\nProjectDockBar 从 @a03/workspace-ui 导入 SelectMenu， 提供受控选择、键盘与焦点管理、portal 菜单及边界定位；B01 提供项目选项和当前项目，并保留自己的加载、错误与选择行为。EnvironmentGraphSpaceCanvas 使用 A04 Algorithm 的 FreePortGraphCanvas 呈现 Environment 图并在组件内部通过 Worker 计算布局；B01 负责把项目图关系映射为 FreePortGraph 并将选择结果映射回文档实体。WorkspaceLayout 的 ScrollFadeViewport 是 A03 ScrollFadeViewport 的纯样式适配层，用于任务列表、任务上下文/关联和 Plan 内容滚动；B01 保留已有 CSS 类、渐隐色和布局。B01 在 Frontend/app/layout.tsx 显式导入 A03 的 transparent-scrollbars.css，让全局滚动槽背景透明、滑块仍可见；该样式不替换原生滚动行为。图画布和图算法归 A04，通用控件、工作区布局和样式归 A03，项目数据、关系映射、状态、文案与组件布局样式归 B01。"
-        },
-        {
-          "title": "组件回调契约",
-          "contentMarkdown": "组件接口中的回调由 WorkspaceLayout 注册、ProjectExplorer 组件在交互时触发，例如 EnvironmentPanel.onDocsFocus、DomainPanel.onDocsFocus/onOpenFeaturesChange/onSelectFeature/onSelectInterface、SourceTree.onFileSelect、SourceReader.onDiagnosticError、ProjectDockBar.onSelect。它们是“组件接口”自身的契约，不再单独登记 callbackRelations。项目图将这个 Interface 与 WorkspaceLayout 之间的调用关系画成双向箭头，以表达组件接收回调并触发回调；这不表示两个 Domain 之间存在另一条独立接口。ProjectGraphView 的节点选择回调仅在 ProjectExplorer 内部组合。EnvironmentGraphSpaceCanvas 接收 A04 的 Node/Port 选择事件，并映射为本地 Environment、Domain 或 Interface 的文档选择回调。 ProjectDockBar 使用 folders 组织可展开的两层项目菜单，只有选择项目才调用 onSelect(id)。"
-        }
-      ]
-    },
-    {
-      "id": "project-workflow-guides",
-      "title": "项目工作流指南",
-      "sections": [
-        {
-          "title": "独立指南数据",
-          "contentMarkdown": "项目工作流指南保存在 ProjectRecord 的 `workflows` 集合中，每项由稳定 ID、标题与 Markdown 说明组成。它描述人和 Agent 如何上手与使用项目，不记录工作执行状态，也不从 Roadmap/Plan 任务派生。"
-        },
-        {
-          "title": "入口与 overlay",
-          "contentMarkdown": "项目定位按钮在工作台根层固定显示。点击后以覆盖层呈现“概览、任务、工作流、资料”四个页签，左侧目录与右侧详情可拖动调整；窄屏改为上下排列。概览和任务读取当前 Roadmap，任务可切换现有右侧阅读器，相关文档会定位到原工作台。工作流正文完整显示；资料按启动说明、登记测试、原生测试、归档预览、模块清单和版本文档组织。登记测试按测试清单中的完整 ID 匹配，原生子用例按文件分组。归档预览通过 project.archivePreview 只读读取当前项目根目录的 Git 状态，不提交文件；非 Git 目录显示可理解的错误。关闭按钮或 Escape 关闭浮层，保留已有底层工作台焦点。"
-        },
-        {
-          "title": "面向人和 Agent 的内容",
-          "contentMarkdown": "指南集合承接 README 和 Agent Markdown 原本承担的快速上手信息。项目可分别介绍安装与连接、开始或继续工作、设计规划、实现和验证、审查、性能调查、维护项目知识、协调 Agent、完成里程碑与发布，以及更新后刷新 MCP 与 Skills。各项目自行维护其指南标题与说明。"
-        }
-      ]
-    }
-  ],
-  "interfaces": [
-    {
-      "id": "project-explorer-component-api",
-      "title": "组件接口",
-      "subtitle": "Environment 与 Domain 视图 / 源码与文档呈现",
-      "descriptionMarkdown": "## 描述\nProjectExplorer 提供项目关系图、Environment/Domain 文档视图、源码目录与详情组件。WorkspaceLayout 组合这些组件并传递选择回调；本接口同时记录跨 Domain 调用的项目展示辅助函数。",
-      "operations": [
-        {
-          "name": "EnvironmentPanel(props)",
-          "input": "EnvironmentPanelProps",
-          "output": "ReactElement",
-          "description": "呈现 Environment 选择器、关系图和环境内 Domain 内容。",
-          "inputExample": "<EnvironmentPanel projectGraph={graph} environments={environments} view={view} onDocsFocus={setDocsFocus} />",
-          "outputExample": "<div className=\"env-panel\"><EnvironmentSelector /><EnvironmentDiagram /></div>"
-        },
-        {
-          "name": "DomainPanel(props)",
-          "input": "DomainPanelProps",
-          "output": "ReactElement",
-          "description": "呈现 Domain 概览以及 Data、Feature 内容；Interface 详情通过图中 Port 聚焦后在文档阅读器显示。",
-          "inputExample": "<DomainPanel projectGraph={graph} environments={environments} view={view} onDocsFocus={setDocsFocus} part=\"content\" />",
-          "outputExample": "<section className=\"domain-panel\"><DomainOverview /><DataList /><FeatureList /></section>"
-        },
-        {
-          "name": "ProjectGraphView(props)",
-          "input": "ProjectGraphViewProps",
-          "output": "ReactElement",
-          "description": "呈现项目关系图，输入仅由所有 Environment 图的跨环境关系归纳生成，并使用 A04 FreePortGraphCanvas；传入 environmentId 时呈现对应 Environment 的 A04 关系图。",
-          "inputExample": "<ProjectGraphView graph={graph} projectPurpose={roadmap.purpose} onSelectEnvironment={openEnvironment} />",
-          "outputExample": "<div className=\"project-graph__canvas--project-engine\"><FreePortGraphCanvas graph={derivedEnvironmentRelations} /></div> 或 <div className=\"project-graph__canvas--environment-engine\"><FreePortGraphCanvas graph={environmentGraph} /></div>"
-        },
-        {
-          "name": "buildSourceTree",
-          "input": "(files: string[], lineCounts?: Map<string, number>)",
-          "output": "SourceTreeNode",
-          "description": "把源码路径和行数映射为可折叠的目录树。",
-          "inputExample": "buildSourceTree([\"Backend/src/ProjectData/roadmapService.ts\"], new Map([[\"Backend/src/ProjectData/roadmapService.ts\", 10]]))",
-          "outputExample": "{ name: \"Backend\", children: [{ name: \"src\", children: [...] }] }"
-        },
-        {
-          "name": "colorsForDomains",
-          "input": "(names: string[], accents?: Record<string, string>)",
-          "output": "Record<string, string>",
-          "description": "按 Domain 名称和 accent 配置生成稳定颜色映射。",
-          "inputExample": "colorsForDomains([\"ProjectData\", \"ProjectValidation\"], accents)",
-          "outputExample": "{ \"ProjectData\": \"#7c6bd1\", \"ProjectValidation\": \"#d05b83\" }"
-        },
-        {
-          "name": "compareEntity",
-          "input": "(current?: { id: string }, previous?: { id: string })",
-          "output": "DocumentChange | undefined",
-          "description": "比较当前与上一版本的单个实体，返回新增、删除、修改或无变化。",
-          "inputExample": "compareEntity(currentFeature, previousFeature)",
-          "outputExample": "{ kind: \"modified\", changedFields: [\"sections\"] }"
-        }
-      ]
+      ],
+      "intro": "按 Component 展开文件树，读取文件并高亮代码。"
     }
   ]
 }

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import React, { act } from "react";
 import { JSDOM } from "jsdom";
-import { OwnedTests } from "../src/ProjectTestView/components/OwnedTests.tsx";
+import { OwnedTests } from "../src/ProjectTestView/TestWindow/components/OwnedTests.tsx";
 
 const { window } = new JSDOM("<main></main>");
 Object.assign(globalThis, { window, document: window.document, IS_REACT_ACT_ENVIRONMENT: true });

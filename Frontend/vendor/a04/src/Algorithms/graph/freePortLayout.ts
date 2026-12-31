@@ -9,7 +9,7 @@ import {
   freePortEdgeTargets,
   resolveFreePortGraph,
 } from "./freePortCore/freePortGraph.ts";
-import type { FreePortGraph } from "./freePortCore/freePortTypes.ts";
+import type { FreePortBounds, FreePortGraph, FreePortLayout, FreePortSide } from "./freePortCore/freePortTypes.ts";
 
 export const FREE_PORT_LAYOUT_ALGORITHM = "a04-algorithm-b-gpu-v11" as const;
 export type FreePortLayoutSnapshot = {
@@ -39,4 +39,25 @@ export function freePortLayoutSnapshotKey(graph: FreePortGraph): string {
   let hash = 2166136261;
   for (let index = 0; index < source.length; index += 1) hash = Math.imul(hash ^ source.charCodeAt(index), 16777619);
   return `${algorithm}:${(hash >>> 0).toString(16).padStart(8, "0")}`;
+}
+
+/** Reject persisted or computed layouts that cannot safely render this graph. */
+export function hasFreePortLayoutGeometry(
+  graph: FreePortGraph,
+  layout: Pick<FreePortLayout, "bounds" | "ports" | "portSides" | "graphBounds"> | undefined,
+): boolean {
+  if (!layout || !layout.bounds || !layout.ports || !layout.portSides || !layout.graphBounds) return false;
+  const finite = (value: unknown): value is number => typeof value === "number" && Number.isFinite(value);
+  const validBounds = (value: FreePortBounds | undefined) => Boolean(value
+    && finite(value.x) && finite(value.y) && finite(value.width) && finite(value.height));
+  if (!validBounds(layout.graphBounds)) return false;
+  for (const node of graph.nodes) {
+    if (!validBounds(layout.bounds[node.id])) return false;
+    for (const group of node.groups) for (const portId of group.portIds) {
+      const point = layout.ports[portId], side: FreePortSide | undefined = layout.portSides[portId];
+      if (!point || !finite(point.x) || !finite(point.y)
+        || side !== "north" && side !== "east" && side !== "south" && side !== "west") return false;
+    }
+  }
+  return true;
 }

@@ -3,8 +3,8 @@ import test from "node:test";
 import React, { act, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { JSDOM } from "jsdom";
-import { DesignDescription } from "../../../../Frontend/src/ProjectExplorer/components/DesignDescription.tsx";
-import { readFeatureFocus, writeFeatureFocus } from "../../../../Frontend/src/WorkspaceLayout/navigation/focusModel.ts";
+import { DesignDescription } from "../../../src/ProjectExplorer/ProjectBrowser/components/DesignDescription.tsx";
+import { readFeatureFocus, writeFeatureFocus } from "../../../src/WorkspaceLayout/FocusNavigation/navigation/focusModel.ts";
 
 test("Feature open state round-trips in the URL without replacing other workbench state", () => {
   const url = new URL("http://localhost/?project=sample&theme=dark");

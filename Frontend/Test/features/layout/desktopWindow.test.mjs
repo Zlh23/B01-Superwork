@@ -6,7 +6,7 @@ import test from "node:test";
 import { fileURLToPath } from "node:url";
 
 const uiRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../..");
-const desktopEntry = path.join(uiRoot, "../Frontend/src/WorkspaceLayout/Desktop/desktop-dev.mjs");
+const desktopEntry = path.join(uiRoot, "../Frontend/src/WorkspaceLayout/DesktopShell/desktop-dev.mjs");
 const projectRoot = path.resolve(uiRoot, "..");
 
 async function startProjectsServer(t, status = 200) {

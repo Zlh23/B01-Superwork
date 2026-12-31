@@ -7,7 +7,7 @@
     "predev": "node scripts/prepare-environments.mjs",
     "dev": "node scripts/dev.mjs",
     "predesktop:dev": "node scripts/prepare-environments.mjs",
-    "desktop:dev": "node src/WorkspaceLayout/Desktop/desktop-dev.mjs",
+    "desktop:dev": "node src/WorkspaceLayout/DesktopShell/desktop-dev.mjs",
     "desktop:install-launcher": "node scripts/install-desktop-launcher.mjs",
     "prebuild": "node scripts/prepare-environments.mjs",
     "build": "node scripts/build.mjs",

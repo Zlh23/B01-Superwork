@@ -28,14 +28,28 @@ export const WORKBENCH_LAYOUT_TREE: WorkspaceSplitDefinition = {
       layout: {
         id: "domainFeatureContent",
         axis: "vertical",
-        sizes: [0.24, 0.76],
-        minSizes: [80, 140],
+        sizes: [0.82, 0.18],
+        minSizes: [220, 145],
         cascade: false,
-        labels: ["Domain 简介", "Data 与 Feature"],
+        labels: ["Domain", "Component"],
         children: [
           { region: "domainOverview" },
+          { region: "domainEntities" },
+        ],
+      },
+    },
+    {
+      region: "rightWorkspace",
+      layout: {
+        id: "rightWorkspaceContent",
+        axis: "vertical",
+        sizes: [0.38, 0.62],
+        minSizes: [140, 180],
+        cascade: false,
+        labels: ["Component Data 与 Feature", "项目与文档"],
+        children: [
           {
-            region: "domainEntities",
+            region: "componentEntities",
             layout: {
               id: "domainDataFeature",
               axis: "horizontal",
@@ -46,19 +60,19 @@ export const WORKBENCH_LAYOUT_TREE: WorkspaceSplitDefinition = {
               children: [{ region: "domainData" }, { region: "domainFeatures" }],
             },
           },
+          {
+            region: "workbenchReader",
+            layout: {
+              id: "projectReader",
+              axis: "vertical",
+              sizes: [1],
+              minSizes: [180],
+              cascade: false,
+              labels: ["文档阅读器"],
+              children: [{ region: "documentReader" }],
+            },
+          },
         ],
-      },
-    },
-    {
-      region: "rightWorkspace",
-      layout: {
-        id: "projectReader",
-        axis: "vertical",
-        sizes: [1],
-        minSizes: [180],
-        cascade: false,
-        labels: ["文档阅读器"],
-        children: [{ region: "documentReader" }],
       },
     },
   ],

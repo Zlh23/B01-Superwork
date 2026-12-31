@@ -11,7 +11,7 @@ const iconsDir = path.join(dataHome, "icons", "hicolor", "scalable", "apps");
 const launcherPath = path.join(applicationsDir, "B01-Superwork.desktop");
 const iconPath = path.join(iconsDir, "B01-Superwork.svg");
 const launchScript = path.join(uiDir, "scripts", "launch-desktop.sh");
-const sourceIcon = path.join(uiDir, "src", "WorkspaceLayout", "Desktop", "B01-Superwork.svg");
+const sourceIcon = path.join(uiDir, "src", "WorkspaceLayout", "DesktopShell", "B01-Superwork.svg");
 
 fs.mkdirSync(applicationsDir, { recursive: true });
 fs.mkdirSync(iconsDir, { recursive: true });

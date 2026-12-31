@@ -6,10 +6,13 @@ import { randomUUID } from "node:crypto";
 import test from "node:test";
 import { POST } from "../../../Backend/src/http/routes/mcp/route.ts";
 import { createMcpHandler } from "mcp-handler";
-import { registerSuperworkMcpTools } from "../../../Backend/src/ProjectData/superworkMcp.ts";
-import { registerProjectValidationTestTools } from "../../../Backend/src/ProjectValidation/testMcp.ts";
-import { assertLocalhostMcpRequest } from "../../../Backend/src/ProjectData/localhostGuard.ts";
+import { registerSuperworkMcpTools } from "../../../Backend/src/ProjectData/ProjectService/superworkMcp.ts";
+import { registerProjectValidationTestTools } from "../../../Backend/src/ProjectValidation/TestRunner/testMcp.ts";
+import { assertLocalhostMcpRequest } from "../../../Backend/src/ProjectData/ProjectService/localhostGuard.ts";
 import { createTestSnakeProject } from "../support/test-snake-project.mjs";
+
+const projectRoot = path.resolve("..");
+process.env.SUPERWORK_PROJECTS_ROOT = path.dirname(projectRoot);
 
 function mcpPost(handler, body) {
   return handler(new Request("http://127.0.0.1:9664/api/mcp", {
@@ -103,7 +106,8 @@ test("MCP Streamable HTTP initialize 与 tools/list 可用", async () => {
   });
   const compactMap = JSON.parse((await readJsonRpc(compactMapResponse)).result.content[0].text);
   assert.equal("graph" in compactMap, false);
-  assert.ok(Array.isArray(compactMap.environments[0].domains[0].interfaces));
+  assert.ok(Array.isArray(compactMap.environments[0].domains[0].components));
+  assert.ok(compactMap.environments[0].domains[0].components.every(component => Array.isArray(component.functions)));
   assert.equal("testCatalog" in compactMap, false);
 
   const scopedMapResponse = await mcpPost(handler, {
@@ -119,7 +123,7 @@ test("MCP Streamable HTTP initialize 与 tools/list 可用", async () => {
     params: { name: "read_project_map", arguments: { projectKey: "B01-Superwork", includeGraph: true } },
   });
   const graphMap = JSON.parse((await readJsonRpc(graphMapResponse)).result.content[0].text);
-  assert.ok(Array.isArray(graphMap.graph.interfaces));
+  assert.ok(Array.isArray(graphMap.graph.functions));
 
   const reportResponse = await mcpPost(handler, {
     jsonrpc: "2.0",
@@ -138,18 +142,18 @@ test("MCP Streamable HTTP initialize 与 tools/list 可用", async () => {
     jsonrpc: "2.0",
     id: 9,
     method: "tools/call",
-    params: { name: "run_project_tests", arguments: { projectKey: "B01-Superwork", target: { kind: "interface", id: "missing-interface" } } },
+    params: { name: "run_project_tests", arguments: { projectKey: "B01-Superwork", target: { kind: "function", id: "missing-function" } } },
   });
   const invalidTargetPayload = await readJsonRpc(invalidTargetResponse);
   assert.equal(invalidTargetPayload.result?.isError, true);
-  assert.match(invalidTargetPayload.result?.content?.[0]?.text || "", /找不到 Interface/u);
+  assert.match(invalidTargetPayload.result?.content?.[0]?.text || "", /找不到 Function/u);
 });
 
 test("MCP 拒绝越界和绝对测试路径并保持原文档不变", async t => {
   const projectsRoot = await mkdtemp(path.join(os.tmpdir(), "superwork-test-catalog-paths-"));
   const projectKey = "B01-Superwork";
   const destination = path.join(projectsRoot, "B", projectKey);
-  const sourceRoot = path.resolve(process.cwd(), "..");
+  const sourceRoot = projectRoot;
   const previousRoot = process.env.SUPERWORK_PROJECTS_ROOT;
   t.after(async () => {
     if (previousRoot === undefined) delete process.env.SUPERWORK_PROJECTS_ROOT;
@@ -186,14 +190,14 @@ test("MCP 拒绝越界和绝对测试路径并保持原文档不变", async t =>
     });
     return (await readJsonRpc(response)).result;
   };
-  const firstEntry = [...originalCatalog.interfaces, ...originalCatalog.domains, ...originalCatalog.environments, ...originalCatalog.project]
+  const firstEntry = Object.values(originalCatalog).flat()
     .find(entry => entry.judge === "exit-code");
   assert.ok(firstEntry?.files.length);
   for (const [index, invalidPath] of [
     "../outside.mjs", "/tmp/external.mjs",
   ].entries()) {
     const invalidCatalog = structuredClone(originalCatalog);
-    const entry = [...invalidCatalog.interfaces, ...invalidCatalog.domains, ...invalidCatalog.environments, ...invalidCatalog.project]
+    const entry = Object.values(invalidCatalog).flat()
       .find(candidate => candidate.id === firstEntry.id);
     entry.files[0] = invalidPath;
     const result = await callPatch(40 + index, invalidCatalog);

@@ -7,8 +7,8 @@ import path from "node:path";
 import { test } from "node:test";
 import { RPCHandler } from "../../../Backend/node_modules/@orpc/server/dist/adapters/fetch/index.js";
 import { router } from "../../../Backend/src/orpcRouter.ts";
-import { registerProjectRoadmapMcpTools } from "../../../Backend/src/ProjectData/roadmapMcp.ts";
-import { readArchivePreview } from "../../../Backend/src/ProjectData/archivePreview.ts";
+import { registerProjectRoadmapMcpTools } from "../../../Backend/src/ApplicationComposition/McpComposition/roadmapMcp.ts";
+import { readArchivePreview } from "../../../Backend/src/ProjectData/VersionManagement/archivePreview.ts";
 
 const execFileAsync = promisify(execFile);
 
